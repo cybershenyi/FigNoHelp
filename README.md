@@ -1,6 +1,6 @@
-# FigCraft 个人版
+# Fig不求人 · FigNoHelp
 
-这是我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉出来的一个分支，0.20.1 是我做的第一个正式版。
+这是我做的「不求人系列」（NoHelp）里的设计工具。我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉了个分支，按自己的习惯改了改。0.20.1 是我做的第一个正式版。
 
 起因很简单。我平时做完一组画板，想导出一份文字还能编辑的 PDF，得先把画板一张张导成 SVG，再用别的工具合并。来回折腾了不少次，干脆把这一步做到软件里了。现在选中画板，排好顺序，就能直接导出一份多页 PDF。图片多的话，还可以勾选压缩，文件能小一些。
 
@@ -18,7 +18,7 @@
 
 [Mac（Apple 芯片）](https://github.com/cybershenyi/figcraft/releases/download/v0.20.1/FigCraft-macOS-arm64.zip) · [Windows（x64）](https://github.com/cybershenyi/figcraft/releases/download/v0.20.1/FigCraft-Windows-x64.zip)
 
-Mac 解压后打开 FigCraft.app。Windows 请完整解压，再运行 figcraft.exe。Mac 版用了本地签名，未经 Apple 公证，Windows 版未签名。
+0.20.1 发布时还叫 FigCraft，下载后看到旧名字是正常的。Mac 解压后打开 FigCraft.app。Windows 请完整解压，再运行 figcraft.exe。Mac 版用了本地签名，未经 Apple 公证，Windows 版未签名。
 
 感谢 FigCraft 原作者和贡献者。
 
