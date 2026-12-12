@@ -1,0 +1,58 @@
+name: Personal Windows
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 100
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_INCREMENTAL: "0"
+      FIGCRAFT_EMBED_CJK: "1"
+      CRAFT_FONTS_REQUIRED: "1"
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: storytold/craft-fonts
+          ref: 24784f1552471dad877558495d2f3acfc50430c5
+          path: font-source
+          persist-credentials: false
+      - run: |
+          "CRAFT_FONTS_DIR=$pwd\font-source" >> $env:GITHUB_ENV
+          rustup update stable --no-self-update
+          rustc --version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/release
+          key: personal-win-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: personal-win-${{ hashFiles('Cargo.lock') }}-
+      - run: cargo build --locked --release -j 4 -p figcraft -p figcraft-cli
+      - run: |
+          mkdir FigCraft
+          Copy-Item target/release/figcraft.exe,target/release/figcraft-cli.exe,LICENSE-APACHE,LICENSE-MIT,NOTICE,ATTRIBUTION.md FigCraft
+          ./FigCraft/figcraft.exe --version
+          ./FigCraft/figcraft-cli.exe --version
+          ./FigCraft/figcraft-cli.exe commands > commands.json
+          if ($LASTEXITCODE -ne 0) { throw "CLI smoke test" }
+          Get-ChildItem font-source -Recurse -File -Include OFL*,LICENSE*,NOTICE* | ForEach-Object {
+            $file = Join-Path FigCraft $_.FullName.Substring($pwd.Path.Length+1)
+            New-Item -Force -ItemType Directory (Split-Path $file) | Out-Null
+            Copy-Item $_.FullName $file
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FigCraft-Windows-x64
+          path: FigCraft/
+          retention-days: 5
