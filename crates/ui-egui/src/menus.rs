@@ -652,20 +652,6 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
                 if has_sel && crate::chat::context_menu(app, ui, &t) {
                     close = true;
                 }
-                if has_sel {
-                    if submenu(ui, "personal-plugins", tr("Plugins"), &t, |ui| {
-                        item(ui, crate::personal::title(), "", applicable(app, "text.fillRows"), false, &t).then_some(())
-                    })
-                    .is_some()
-                    {
-                        invoke(app, "text.fillRows");
-                        close = true;
-                    }
-                    if item(ui, &i18n::menu_item("object.deform", "Transform…"), "", true, false, &t) {
-                        invoke(app, "object.deform");
-                        close = true;
-                    }
-                }
                 // Sections in the selection add a contents toggle naming what it will do.
                 let section_toggle = app.session.doc().ok().and_then(|doc| {
                     let secs: Vec<bool> = ids
@@ -829,6 +815,16 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
                         if let Some(id) = picked {
                             invoke(app, id);
                             close = true;
+                        }
+                        if has_sel {
+                            if submenu(ui, "personal-plugins", tr("Plugins"), &t, |ui| {
+                                item(ui, crate::personal::title(), "", applicable(app, "text.fillRows"), false, &t).then_some(())
+                            })
+                            .is_some()
+                            {
+                                invoke(app, "text.fillRows");
+                                close = true;
+                            }
                         }
                         continue;
                     }
