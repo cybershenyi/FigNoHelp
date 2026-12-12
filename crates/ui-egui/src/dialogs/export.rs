@@ -53,7 +53,7 @@ fn save_fig(app: &mut FigApp, name: &str, format: &'static str) {
         }
         return;
     }
-    app.pick_save(tr("Export"), &filename, &[format], move |app, p| {
+    app.pick_export(tr("Export"), &filename, &[format], move |app, p| {
         if let Some(r) = app.run("file.export", json!({"format": format, "path": p.to_string_lossy()})) {
             fig_exported(app, &r);
         }

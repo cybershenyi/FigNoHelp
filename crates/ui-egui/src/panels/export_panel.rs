@@ -54,10 +54,94 @@ fn exports(doc: &Document, sel: &[NodeId]) -> Exports {
     }
 }
 
+fn svg_values(e: &ExportSetting) -> [bool; 4] {
+    [e.contents_only, e.svg_outline_text, e.svg_id_attribute, e.svg_simplify_stroke]
+}
+
+fn svg_params([contents, outline, ids, simplify]: [bool; 4]) -> Value {
+    json!({"contentsOnly":contents,"svgOutlineText":outline,"svgIdAttribute":ids,"svgSimplifyStroke":simplify})
+}
+
+fn apply_svg(e: &mut ExportSetting, prefs: Option<[bool; 4]>) {
+    if e.format == ExportFormat::Svg
+        && let Some(values) = prefs
+    {
+        [e.contents_only, e.svg_outline_text, e.svg_id_attribute, e.svg_simplify_stroke] = values;
+    }
+}
+
+fn merged_pdf(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
+    if sel.is_empty() || !sel.iter().all(|id| doc.node(*id).is_some_and(|n| n.visible && matches!(n.kind, NodeKind::Frame))) {
+        return;
+    }
+    let cn = crate::i18n::current_code().starts_with("zh");
+    let title = if cn { "合并导出 PDF" } else { "Merge to PDF" };
+    let key = ui.scope_id().with(("editable_pdf", app.session.ds().ok().map(|d| d.uid)));
+    let mut order = ui.data(|d| d.get_temp::<Vec<NodeId>>(key)).unwrap_or_default();
+    if order.len() != sel.len() || order.iter().any(|i| !sel.contains(i)) {
+        order = sel.to_vec();
+        order.sort_by(|a, b| {
+            let a = doc.world_bounds(*a).unwrap_or_default();
+            let b = doc.world_bounds(*b).unwrap_or_default();
+            a.y0.total_cmp(&b.y0).then(a.x0.total_cmp(&b.x0))
+        });
+    }
+    if order.len() > 1 {
+        let label = if cn { format!("页序 · {} 个画板", order.len()) } else { format!("Page order · {} frames", order.len()) };
+        egui::CollapsingHeader::new(label).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(166.).show(ui, |ui| {
+                let mut swap = None;
+                for (index, id) in order.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(index > 0, egui::Button::new("↑")).clicked() {
+                            swap = Some((index, index - 1));
+                        }
+                        if ui.add_enabled(index + 1 < order.len(), egui::Button::new("↓")).clicked() {
+                            swap = Some((index, index + 1));
+                        }
+                        if let Some(n) = doc.node(*id) {
+                            let name = format!("{}. {}", index + 1, n.name);
+                            ui.label(widgets::elide(ui, &name, ui.available_width())).on_hover_text(name);
+                        }
+                    });
+                }
+                if let Some((a, b)) = swap {
+                    order.swap(a, b);
+                }
+            });
+        });
+    }
+    ui.data_mut(|d| d.insert_temp(key, order.clone()));
+    let mut compact = ui.data(|d| d.get_temp::<bool>(key.with("compact"))).unwrap_or(false);
+    if ui.checkbox(&mut compact, if cn { "压缩照片（JPEG，有损）" } else { "Compress photos (lossy JPEG)" }).changed() {
+        ui.data_mut(|d| d.insert_temp(key.with("compact"), compact));
+    }
+    if wide_button(ui, title) {
+        let mut params = json!({"ids":order,"compact":compact});
+        if app.services.downloads() {
+            if let Some(data) = app.run("file.exportFramesPdf", params) {
+                app.download("Frames.pdf", &data);
+            }
+        } else {
+            app.pick_export(title, "Frames.pdf", &["pdf"], move |app, path| {
+                params["path"] = json!(path.to_string_lossy());
+                if app.run("file.exportFramesPdf", params).is_some() {
+                    app.toast(trf("Exported {name}", &[("name", &path.to_string_lossy())]));
+                }
+            });
+        }
+    }
+    widgets::note(ui, if cn { "每个画板一页，保留可编辑文字" } else { "One frame per page · Editable text" }, Tokens::get(ui.ctx()).text_secondary);
+}
+
 pub fn section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &[NodeId]) {
     let t = Tokens::get(ui.ctx());
     let ids = sel.to_vec();
-    let Exports { list, mixed, text, layers, first, name } = crate::selection_cache::cached(ui.ctx(), "exports", doc, sel, &[], || exports(doc, sel));
+    let Exports { mut list, mixed, text, layers, first, name } =
+        crate::selection_cache::cached(ui.ctx(), "exports", doc, sel, &[], || exports(doc, sel));
+    for setting in &mut list {
+        apply_svg(setting, app.session.prefs.svg_choices);
+    }
     let tip = if mixed { tr("Replace mixed export settings") } else { tr("Add export setting") };
     if widgets::section_header(ui, tr("Export"), &[(Icon::Plus, tip)], list.is_empty()).is_some() {
         if mixed {
@@ -76,6 +160,7 @@ pub fn section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &[NodeId
             preview_idx = i;
         }
     }
+    merged_pdf(app, ui, doc, sel);
     let Some(first) = first else { return };
     preview(app, ui, doc, first, &list, &mut preview_idx);
     ui.data_mut(|d| d.insert_temp(preview_idx_id, preview_idx));
@@ -128,7 +213,12 @@ fn setting_row(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], i: usize, e: &Expo
                     None => item,
                 };
                 if item.clicked() {
-                    app.run("export.update", json!({"ids": ids, "index": i, "format": f.ext()}));
+                    let mut params =
+                        if f == ExportFormat::Svg { app.session.prefs.svg_choices.map(svg_params).unwrap_or(json!({})) } else { json!({}) };
+                    params["ids"] = json!(ids);
+                    params["index"] = json!(i);
+                    params["format"] = json!(f.ext());
+                    app.run("export.update", params);
                     active = true;
                     ui.close();
                 }
@@ -146,7 +236,22 @@ fn setting_row(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], i: usize, e: &Expo
                 if let Some(mut params) = advanced_options(ui, e, text, file) {
                     params["ids"] = json!(ids);
                     params["index"] = json!(i);
-                    app.run("export.update", params);
+                    if e.format == ExportFormat::Svg
+                        && let Ok(updated) = figcraft_engine::cmd::file::export_setting("export.update", e.clone(), &params)
+                    {
+                        let choices = svg_values(&updated);
+                        if let Some(map) = params.as_object_mut()
+                            && let Value::Object(all) = svg_params(choices)
+                        {
+                            map.extend(all);
+                        }
+                        if app.run("export.update", params).is_some() {
+                            app.session.prefs.svg_choices = Some(choices);
+                            app.save_prefs();
+                        }
+                    } else {
+                        app.run("export.update", params);
+                    }
                     active = true;
                 }
             });
@@ -513,6 +618,9 @@ pub(crate) fn export_layers(app: &mut FigApp, ids: &[NodeId], assets: bool) {
 /// and it lets a page start one download at a time: the files arrive together as one zip (#969).
 pub(crate) fn export_files(app: &mut FigApp, mut params: Value) {
     let layout = params.get("layout").is_some();
+    if !layout && let Some(choices) = app.session.prefs.svg_choices {
+        params["svgChoices"] = svg_params(choices);
+    }
     if app.services.downloads() {
         let name = format!("{}.zip", app.session.doc().map_or("Export", |d| d.name.as_str()));
         params["zip"] = json!(true);
@@ -523,7 +631,7 @@ pub(crate) fn export_files(app: &mut FigApp, mut params: Value) {
         }
         return;
     }
-    app.pick_folder(tr("Export"), move |app, dir| {
+    app.pick_export_folder(tr("Export"), move |app, dir| {
         params["dir"] = json!(dir.to_string_lossy());
         if let Some(r) = app.run("file.exportLayers", params) {
             exported_toast(app, &r, layout);
@@ -549,7 +657,9 @@ fn exported_toast(app: &mut FigApp, r: &Value, layout: bool) {
 /// Export `ids` together as one file with `setting`, through a save dialog suggesting `file`.
 pub(crate) fn save_one(app: &mut FigApp, ids: &[NodeId], setting: &ExportSetting, file: &str) {
     let ext = setting.format.ext();
-    let mut params = setting_params(setting);
+    let mut chosen = setting.clone();
+    apply_svg(&mut chosen, app.session.prefs.svg_choices);
+    let mut params = setting_params(&chosen);
     params["ids"] = json!(ids);
     if app.services.downloads() {
         if let Some(r) = app.run("file.export", params)
@@ -559,7 +669,7 @@ pub(crate) fn save_one(app: &mut FigApp, ids: &[NodeId], setting: &ExportSetting
         }
         return;
     }
-    app.pick_save(tr("Export"), file, &[ext], move |app, p| {
+    app.pick_export(tr("Export"), file, &[ext], move |app, p| {
         params["path"] = json!(p.to_string_lossy());
         if let Some(r) = app.run("file.export", params) {
             let name = p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();

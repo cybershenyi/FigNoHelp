@@ -232,3 +232,18 @@ fn variants_with_a_value_are_the_ones_named_with_it() {
     assert_eq!(kids(&s, holder), vec![lone]);
     assert!(crate::components::variants_with(s.doc().unwrap(), holder, "Size", "Small").is_empty(), "a frame isn't a set");
 }
+
+#[test]
+fn custom_same_variant_excludes_sibling_states() {
+    let mut s = Session::new();
+    let a = component(&mut s, "State=On", 0.);
+    let b = component(&mut s, "State=Off", 200.);
+    ex(&mut s, "component.combineVariants", json!({"ids":[a,b]}));
+    let mut copies = Vec::new();
+    for component in [a, b, a] {
+        copies.push(idv(&ex(&mut s, "instance.create", json!({"component":component,"x":0,"y":300}))));
+    }
+    s.set_selection(vec![copies[0]]);
+    ex(&mut s, "select.sameVariant", json!({}));
+    assert_eq!(s.selection(), vec![copies[0], copies[2]]);
+}

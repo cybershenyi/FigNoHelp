@@ -44,6 +44,8 @@ pub struct Prefs {
     /// A mouse wheel zooms the canvas about the pointer, and Cmd/Ctrl+wheel scrolls it (off: the
     /// other way round). Trackpads are unchanged.
     pub scroll_wheel_zoom: bool,
+    /// Last explicit SVG choices in the local export panel, independent of file contents.
+    pub svg_choices: Option<[bool;4]>,
     /// Wheel zoom goes the other way: Cmd/Ctrl+wheel (and a plain mouse wheel with Scroll wheel
     /// zoom on) zooms out where it would zoom in. A trackpad pinch is unchanged.
     pub invert_zoom: bool,
@@ -276,6 +278,7 @@ impl Default for Prefs {
             show_dimensions: true,
             live_drag: true,
             scroll_wheel_zoom: false,
+            svg_choices: None,
             invert_zoom: false,
             wheel_steps_fields: false,
             theme: "system".into(),

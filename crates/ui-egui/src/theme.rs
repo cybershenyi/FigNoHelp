@@ -333,6 +333,28 @@ pub fn install_fonts(ctx: &Context, system: bool, cjk: u8) {
     // Figtree first; Inter after it draws the letters Figtree lacks (Cyrillic, Greek, Vietnamese)
     // and the whole UI with a craft-fonts checkout that has no Figtree.
     let (mut regular, mut semi) = (Vec::new(), Vec::new());
+    #[cfg(target_os = "macos")]
+    {
+        // Load only from the installed OS. Never bundle these faces or change document fonts.
+        static SF: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+        if let Some(bytes) = SF.get_or_init(|| std::fs::read("/System/Library/Fonts/SFNS.ttf").ok()) {
+            for (weight, list) in [(400., &mut regular), (600., &mut semi)] {
+                let key = format!("mac-ui-{weight}");
+                let coords = VariationCoords::new([(b"wght", weight)]);
+                fonts.font_data.insert(key.clone(), Arc::new(FontData::from_static(bytes).tweak(FontTweak { coords, ..Default::default() })));
+                list.push(key);
+            }
+        }
+        if system {
+            for (style, list) in [("Regular", &mut regular), ("Semibold", &mut semi)] {
+                if let Some(face) = figcraft_text::find_face("PingFang SC", style).filter(|f| f.family == "PingFang SC") {
+                    let key = format!("mac-hans-{style}");
+                    fonts.font_data.insert(key.clone(), Arc::new(crate::cjk::ui_font(&face.family, font_data(&face))));
+                    list.push(key);
+                }
+            }
+        }
+    }
     for family in ["Figtree", "Inter"] {
         let Some(r) = find(family, "Regular") else { continue };
         let key = family.to_lowercase();

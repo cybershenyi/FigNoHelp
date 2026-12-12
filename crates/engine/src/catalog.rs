@@ -94,13 +94,14 @@ pub static MENU: &[MenuItem] = &[
     m!("Edit", "Select matching layers", "select.matching"),
     m!("Edit", "Select none", "select.none"),
     m!("Edit", "Select inverse", "select.inverse"),
+    m!("Edit/Select all with same", "Properties", "select.sameProperties"),
     m!("Edit/Select all with same", "Fill", "select.sameFill"),
     m!("Edit/Select all with same", "Stroke", "select.sameStroke"),
     m!("Edit/Select all with same", "Effect", "select.sameEffect"),
     m!("Edit/Select all with same", "Text properties", "select.sameText"),
     m!("Edit/Select all with same", "Font", "select.sameFont"),
     m!("Edit/Select all with same", "Instance", "select.sameInstance"),
-    m!("Edit/Select all with same", "Properties", "select.sameProperties"),
+    m!("Edit/Select all with same", "Variant", "select.sameVariant"),
     // View
     m!("View", "Pixel grid", "view.pixelGrid"),
     m!("View", "Layout grids", "view.layoutGrids"),
@@ -147,6 +148,7 @@ pub static MENU: &[MenuItem] = &[
     m!("View/Theme", "Dark", "view.themeDark"),
     m!("View/Theme", "Follow system", "view.themeSystem"),
     // Object
+    m!("Object", "Transform…", "object.deform"),
     m!("Object", "Frame selection", "object.frameSelection"),
     m!("Object", "Group selection", "object.group"),
     m!("Object", "Ungroup selection", "object.ungroup"),
@@ -274,6 +276,7 @@ pub static MENU: &[MenuItem] = &[
     m!("Vector", "Reverse path direction", "vector.reverse"),
     m!("Vector", "Offset path", "vector.offset"),
     // Plugins
+    m!("Plugins", "Manual fill · The good old days", "text.fillRows"),
     m!("Plugins", "Run last plugin", "plugins.runLast"),
     m!("Plugins", "Manage plugins…", "plugins.manage"),
     m!("Plugins/Development", "Import plugin from manifest…", "plugin.import"),

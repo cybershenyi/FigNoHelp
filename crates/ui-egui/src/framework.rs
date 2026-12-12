@@ -80,7 +80,7 @@ pub fn headless_context() -> egui::Context {
 
 /// Who FigCraft is to the framework's dialogs (the update dialogs show its name and icon).
 pub(crate) fn host() -> Arc<Host> {
-    let builder = Host::builder(AppInfo { id: "figcraft", name: "FigCraft", version: env!("CARGO_PKG_VERSION") });
+    let builder = Host::builder(AppInfo { id: "figcraft", name: "FigCraft", version: "0.20.1" });
     #[cfg(not(target_arch = "wasm32"))]
     let builder = builder.icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.figcraft.png"));
     Arc::new(builder.build())

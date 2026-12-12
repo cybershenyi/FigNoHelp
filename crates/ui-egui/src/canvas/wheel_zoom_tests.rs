@@ -192,3 +192,21 @@ fn the_inverted_factor_is_the_reciprocal_and_guards_bad_values() {
         assert!(r == bad || (r.is_nan() && bad.is_nan()), "{bad} left alone");
     }
 }
+
+#[test]
+fn custom_wheel_ignores_acceleration_and_tail() {
+    let mut c = Canvas::new(false);
+    let zoom = |c: &Canvas| c.app.session.ds().unwrap().view.zoom;
+    let m = Modifiers::COMMAND;
+    let event = |dy| wheel(MouseWheelUnit::Line, dy, m);
+    let start = zoom(&c);
+    for _ in 0..5 {
+        c.frame(vec![event(1.0)], m);
+    }
+    let slowly = zoom(&c);
+    c.frame(vec![], m);
+    assert_eq!(slowly, zoom(&c));
+    c.frame(vec![event(-1.), event(-3.), event(-16.), event(-28.), event(-37.)], m);
+    assert!((zoom(&c) - start).abs() < 0.0001);
+    assert!(slowly > start);
+}

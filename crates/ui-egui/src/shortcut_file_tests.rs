@@ -103,3 +103,62 @@ fn each_entry_a_load_left_out_is_listed_in_the_notifications() {
     }
     assert!(u.app.ui.toast.as_ref().is_some_and(|t| t.0.contains('2')), "the message counts them");
 }
+
+#[test]
+fn custom_svg_inherits_choices_and_writes_personal_destination() {
+    use figcraft_doc::{ExportFormat, ExportSetting};
+    use figcraft_engine::file_access::{self, Roots};
+    use serde_json::json;
+    let dir = temp("individual-svg");
+    let path = dir.join("交易 01.svg");
+    let mut s = Session::new();
+    let r = crate::present_tests::id(&s.execute("text.create", &json!({"x":0,"y":0,"text":"Hello"})).unwrap());
+    let mut app = FigApp::new(s, Box::new(Picks(path.clone())));
+    let roots = std::sync::Arc::new(Roots::none());
+    let setting = ExportSetting { format: ExportFormat::Svg, ..Default::default() };
+    file_access::confined(Some(&roots), || {
+        file_access::by_person(|| {
+            for outline in [false, true, false] {
+                app.session.prefs.svg_choices = Some([true, outline, true, false]);
+                crate::export_panel::save_one(&mut app, &[r], &setting, "export.svg");
+                app.poll_dialog(&egui::Context::default());
+                let xml = std::fs::read_to_string(&path).unwrap();
+                assert_eq!(xml.contains("<text"), !outline);
+                assert!(xml.contains("id="));
+            }
+            assert!(app.session.execute("file.export", &json!({"ids":[r],"format":"svg","path":dir.join("agent.svg")})).is_err());
+        })
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn custom_pdf_panel_exports_in_a_restricted_window() {
+    use crate::export_preview_tests::{click, labelled};
+    use figcraft_engine::file_access::{self, Roots};
+    use serde_json::json;
+    let dir = temp("frames-merge");
+    let path = dir.join("selected.pdf");
+    let mut s = Session::new();
+    let mut ids = vec![];
+    for x in [200, 0] {
+        let r = crate::present_tests::id(&s.execute("frame.create", &json!({"x":x,"y":0,"width":150,"height":100})).unwrap());
+        s.execute("text.create", &json!({"x":10,"y":10,"text":"Hello","parent":r})).unwrap();
+        ids.push(r);
+    }
+    s.set_selection(ids);
+    let mut u = Ui::new(s);
+    u.screen.y = 1500.0;
+    u.app.services = Box::new(Picks(path.clone()));
+    let roots = std::sync::Arc::new(Roots::none());
+    file_access::confined(Some(&roots), || {
+        file_access::by_person(|| {
+            let labels = labelled(&mut u);
+            let pos = labels.iter().find(|(s, _)| s == "Merge to PDF" || s == "合并导出 PDF").unwrap().1;
+            click(&mut u, pos);
+            u.app.poll_dialog(&u.ctx);
+            assert!(std::fs::read(&path).is_ok_and(|v| v.starts_with(b"%PDF")), "{pos:?} {:?}", u.app.ui.toast.as_ref().map(|x| &x.0));
+        })
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+}

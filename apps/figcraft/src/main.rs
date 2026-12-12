@@ -168,7 +168,7 @@ impl eframe::App for App {
             if let Some(menu) = self.native_menu.as_mut() {
                 let modal = ctx.memory(|m| m.top_modal_layer().is_some());
                 menu.set_gate(craft_menu::Gate::default().modal(modal));
-                let _ = menu.sync_with(&(), macos_menu_layout);
+                let _ = menu.sync_with(&personal_menu_key(fig), || personal_layout(fig));
                 for cmd in menu.take_clicks(ctx) {
                     figcraft_ui_egui::windows::guard(fig, ctx, |fig| figcraft_ui_egui::menus::invoke(fig, &cmd.id));
                 }
@@ -419,7 +419,7 @@ fn main() -> eframe::Result {
     if !nightly && args.iter().any(|a| a == "--version" || a == "-V") {
         println!(
             "FigCraft {}{}",
-            env!("CARGO_PKG_VERSION"),
+            "0.20.1",
             option_env!("FIGCRAFT_BUILD_SHA").filter(|s| !s.is_empty()).map(|s| format!(" ({s})")).unwrap_or_default()
         );
         return Ok(());
@@ -554,12 +554,8 @@ fn main() -> eframe::Result {
     if session.docs.is_empty() && opens_new_file(first_run, port.is_some()) && !offered && session.restore.joining().next().is_none() {
         let _ = session.execute("file.new", &json!({}));
     }
-    if nightly {
-        // The Launcher keeps the Nightly on the version it installed.
-        fig.disable_updates();
-    } else {
-        fig.set_startup_update_check(true);
-    }
+    // This distribution is released independently of upstream and its updater.
+    fig.disable_updates();
     let own_roots = roots.clone();
     let files = file_watch::Watch::start(wake(&ctx_slot), roots.clone());
     fig.automation_roots = roots;
@@ -846,7 +842,99 @@ fn window_chrome(viewport: egui::ViewportBuilder, title_bar: figcraft_ui_egui::T
     }
 }
 
-/// Minimal native macOS menu bar: the FigCraft app menu (About, Services, Hide, guarded Quit)
+#[cfg(target_os = "macos")]
+fn personal_menu_key(fig: &FigApp) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let s = &fig.session;
+    figcraft_ui_egui::i18n::current_code().hash(&mut h);
+    s.document_selection_revision().hash(&mut h);
+    s.ds().ok().map(|d| (d.uid, d.revision, d.page.0)).hash(&mut h);
+    s.prefs.recent_files.hash(&mut h);
+    for item in figcraft_engine::catalog::MENU {
+        if item.id.starts_with("pref.") || item.id.starts_with("view.") {
+            figcraft_engine::cmd::view::checked(s, item.id).hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
+#[cfg(target_os = "macos")]
+fn personal_layout(fig: &FigApp) -> craft_menu::Layout {
+    use craft_menu::{Chord, Item, Menu, MenuRole, Node};
+    use figcraft_ui_egui::{
+        i18n::{menu_item, tr},
+        menus, shortcuts,
+    };
+    fn children(fig: &FigApp, path: &str) -> Vec<Node> {
+        let mut out = Vec::new();
+        let mut nested = std::collections::BTreeSet::new();
+        let prefix = format!("{path}/");
+        for m in figcraft_engine::catalog::MENU {
+            if let Some(sub) = m.menu.strip_prefix(&prefix).and_then(|s| s.split('/').next()) {
+                if nested.insert(sub) {
+                    let nodes = children(fig, &format!("{prefix}{sub}"));
+                    if !nodes.is_empty() {
+                        out.push(Node::submenu(tr(sub), nodes));
+                    }
+                }
+                continue;
+            }
+            if m.menu != path || menus::platform_hides(m.id) || m.id == "help.about" {
+                continue;
+            }
+            if m.label == figcraft_engine::catalog::SEP {
+                if !out.is_empty() && !matches!(out.last(), Some(Node::Separator)) {
+                    out.push(Node::Separator)
+                }
+                continue;
+            }
+            let label = menu_item(m.id, m.label).into_owned();
+            if m.id == "file.openRecent" {
+                let mut recent = Vec::new();
+                for (i, p) in figcraft_ui_egui::home_recents::listed(&fig.session.prefs.recent_files).enumerate() {
+                    let file = std::path::Path::new(p);
+                    let name = file.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+                    recent.push(Item::new(format!("personal.recent.{i}").as_str(), name).enabled(file.exists()).into());
+                }
+                recent.push(Item::new("personal.recent.clear", tr("Clear recent")).enabled(!recent.is_empty()).into());
+                out.push(Node::submenu(label, recent));
+                continue;
+            }
+            let mut item = Item::new(m.id, label).enabled(menus::available(m.id) && menus::applicable(fig, m.id));
+            if let Some(b) = figcraft_engine::cmd::view::checked(&fig.session, m.id) {
+                item = item.check(b)
+            }
+            if let Some(chord) = shortcuts::shortcut(m.id).and_then(|s| Chord::parse(s).ok()) {
+                item = item.shortcut(chord)
+            }
+            out.push(item.into());
+        }
+        if matches!(out.last(), Some(Node::Separator)) {
+            out.pop();
+        }
+        out
+    }
+    let name = figcraft_ui_egui::channel::name();
+    let mut bar = craft_menu::MenuBar::default();
+    bar.menus.push(
+        Menu::new(name, vec![Item::new("help.about", format!("{} {name}", tr("About"))).role(craft_menu::ItemRole::About).into()])
+            .role(MenuRole::App),
+    );
+    for &title in menus::TOP_MENUS {
+        let role = match title {
+            "File" => MenuRole::File,
+            "Edit" => MenuRole::Edit,
+            "View" => MenuRole::View,
+            "Help" => MenuRole::Help,
+            _ => MenuRole::Other,
+        };
+        bar.menus.push(Menu::new(tr(title), children(fig, title)).english(title).role(role));
+    }
+    craft_menu::mac_layout(&bar, &craft_menu::LayoutOptions::new(name).label(&|s| tr(s).to_owned()))
+}
+
+/// Initial native macOS menu bar: the FigCraft app menu (About, Services, Hide, guarded Quit)
 /// and AppKit's Window menu (Minimize, Zoom, Bring All to Front, plus OS-injected Move & Resize
 /// window tiling).
 #[cfg(target_os = "macos")]

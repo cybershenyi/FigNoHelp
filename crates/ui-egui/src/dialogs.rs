@@ -45,7 +45,7 @@ pub mod updates_ui;
 pub mod variables_panel;
 pub mod version_compare;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = "0.20.1";
 
 /// Where a report goes.
 const ISSUES: &str = "https://github.com/storytold/figcraft/issues";
@@ -440,7 +440,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     #[cfg(not(target_arch = "wasm32"))]
     agent_settings(app, ctx);
     crate::shortcuts_panel::show(app, ctx);
-    find_dialog(app, ctx);
+    find_dialog(app, ctx);crate::personal::show(app,ctx);
     batch_rename_dialog(app, ctx);
     menu_input_dialog(app, ctx);
     crate::variables_panel::show(app, ctx);

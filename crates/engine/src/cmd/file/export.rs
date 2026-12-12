@@ -215,7 +215,7 @@ pub fn export_scale(doc: &Document, ids: &[NodeId], setting: &ExportSetting) -> 
 
 /// `e` with the `size` ("2x", "512w", "512h" or `{by, value}`), `suffix`, `format` and the
 /// format options (`quality`, `vdCompat`, PDF print options, the SVG flags) that `p` sets.
-pub(in crate::cmd) fn export_setting(cmd: &str, mut e: ExportSetting, p: &Value) -> Result<ExportSetting> {
+pub fn export_setting(cmd: &str, mut e: ExportSetting, p: &Value) -> Result<ExportSetting> {
     if let Some(size) = size_param(cmd, p)? {
         e.size = size;
     }
@@ -440,11 +440,18 @@ pub(super) fn export_layers(s: &mut Session, p: &Value) -> Result<Value> {
     if assets && layout.is_some() {
         return Err(bad(cmd, "assets and layout don't go together: pick the layers to export with ids"));
     }
-    let (jobs, extra) = match layout {
+    let (mut jobs, extra) = match layout {
         Some(l) => super::app_layout::layout_jobs(doc, &ids, l, MAX_EXPORT_FILES),
         None if assets => (crate::devinspect::asset_jobs(doc, &ids), Vec::new()),
         None => (export_jobs(doc, &ids), Vec::new()),
     };
+    if let Some(defaults) = p.get("svgChoices") {
+        for job in &mut jobs {
+            if job.setting.format == ExportFormat::Svg {
+                job.setting = export_setting(cmd, job.setting.clone(), defaults)?;
+            }
+        }
+    }
     if jobs.is_empty() {
         return Err(EngineError::Disabled(cmd.into(), "no export settings (add one with export.add)".into()));
     }
@@ -517,7 +524,19 @@ pub(super) fn export_frames_pdf(s: &mut Session, p: &Value) -> Result<Value> {
         None => s.page()?,
     };
     let print = print_param("file.exportFramesPdf", p, PrintSettings::default())?;
-    let (bytes, pages) = frames_pdf(doc, page, &print)?;
+    let (bytes, pages) = if p.get("ids").is_some() {
+        let ids = req_targets("file.exportFramesPdf", s, p)?;
+        if ids.is_empty()
+            || ids.iter().any(|i| doc.page_of(*i) != Some(page) || !doc.node(*i).is_some_and(|n| n.visible && matches!(n.kind, NodeKind::Frame)))
+        {
+            return Err(bad("file.exportFramesPdf", "Select visible frames on one page"));
+        }
+        let data = figcraft_pdf::editable_frames(&doc.for_export().in_srgb(), &ids, p["compact"].as_bool().unwrap_or(false))
+            .map_err(|e| EngineError::Other(e.to_string()))?;
+        (data, ids.len())
+    } else {
+        frames_pdf(doc, page, &print)?
+    };
     match string(p, "path") {
         Some(path) => {
             write(&path, &bytes)?;

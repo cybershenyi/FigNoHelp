@@ -23,6 +23,7 @@ const BAR_ICON: f32 = 20.0;
 /// Size of the new tab and theme buttons that hold their icons.
 const BAR_BUTTON: f32 = 32.0;
 /// The notifications bell's place left of the theme toggle (centre to centre).
+const QUICK_ROOM: f32 = 170.0;
 const BELL_ROOM: f32 = BAR_BUTTON + 2.0;
 /// Size of a tab's close cross.
 const CLOSE_ICON: f32 = 12.0;
@@ -143,7 +144,7 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
         });
         let preferred: Vec<f32> = document_tabs.iter().map(|&i| preferred_width(app, i)).collect();
         // Leave the new-tab button, bell, theme toggle, window controls and a draggable gap free.
-        let room = (rect.max.x - end_w - 70.0 - x - 34.0 - BELL_ROOM).max(0.0);
+        let room = (rect.max.x - end_w - 70.0 - x - 34.0 - BELL_ROOM - QUICK_ROOM).max(0.0);
         let present_pref: Vec<f32> = app.ui.presents.iter().map(present_tab_width).collect();
         let present_on = app.ui.present.as_ref().and(app.ui.present_active);
         let active_present = present_on.and_then(|id| app.ui.presents.iter().position(|p| p.id == id));
@@ -329,9 +330,50 @@ fn strip_end(app: &mut FigApp, ui: &mut Ui, t: &Tokens, rect: Rect, x: f32, end_
     // The bell before the theme toggle, on its left (its right when mirrored).
     let fx = |x: f32| crate::widgets::flip_x(rtl, rect, x);
     let bell_at = pos2(fx(fx(theme_r.center().x) - BELL_ROOM), theme_r.center().y);
-    let bell_r = crate::notices::bell(app, ui, t, bell_at, BAR_BUTTON, BAR_ICON);
+    crate::notices::bell(app, ui, t, bell_at, BAR_BUTTON, BAR_ICON);
+    let right = fx(bell_at.x) - 20.;
+    let y = bell_at.y;
+    let lang = flip(Rect::from_min_size(pos2(right - 166., y - 15.), vec2(88., 30.)));
+    let scale = flip(Rect::from_min_size(pos2(right - 76., y - 15.), vec2(76., 30.)));
+    let cn = crate::i18n::current_code().starts_with("zh");
+    let percent = crate::ui_scale::percent(app.ui.ui_scale.zoom);
+    let quick = |r: Rect, key: &str, label: &str, tip: &str, language: bool| {
+        let resp = ui.interact(r, ui.scope_id().with(key), Sense::click()).tip(tip);
+        let p = ui.painter();
+        if resp.hovered() || resp.has_focus() {
+            p.rect_filled(r, CornerRadius::same(5), t.hover);
+        }
+        let at = pos2(r.left() + 14., y);
+        if language {
+            p.text(at - vec2(3., 2.), Align2::CENTER_CENTER, "文", regular(12.), t.icon);
+            p.text(at + vec2(5., 4.), Align2::CENTER_CENTER, "A", regular(10.), t.icon);
+        } else {
+            icons::paint(p, Rect::from_center_size(at, Vec2::splat(17.)), Icon::Search, t.icon);
+            let c = at - vec2(1.5, 1.5);
+            for v in [vec2(2., 0.), vec2(0., 2.)] {
+                p.line_segment([c - v, c + v], Stroke::new(1., t.icon));
+            }
+        }
+        p.text(pos2(r.left() + 28., y), Align2::LEFT_CENTER, label, regular(13.), t.icon);
+        crate::a11y::button(&resp, tip);
+        resp
+    };
+    if quick(lang, "quick-language", if cn { "English" } else { "中文" }, "English / 简体中文", true).clicked() {
+        app.run("pref.language", json!({"language":if cn {"en"}else{"zh-Hans"}}));
+    }
+    let size = quick(scale, "quick-size", &format!("{percent}%"), &format!("{} · {percent}%", tr("Interface size")), false);
+    crate::right::menu_popup(&size).show(|ui| {
+        for value in crate::ui_scale::SIZES {
+            let mark = if (app.session.prefs.ui_scale - value).abs() < 0.001 { "✓" } else { "" };
+            let label = format!("{}%", crate::ui_scale::percent(value as f32));
+            if crate::right::menu_row(ui, &label, mark, 0., |_, _, _| {}).clicked() {
+                app.run("pref.uiScale", json!({"scale":value}));
+                ui.close();
+            }
+        }
+    });
     if app.ui.title_bar != TitleBar::Native {
-        let (from, to) = if rtl { (bell_r.max.x, nr.min.x) } else { (nr.max.x, bell_r.min.x) };
+        let (from, to) = if rtl { (lang.max.x, nr.min.x) } else { (nr.max.x, lang.min.x) };
         drag_free_space(ui, rect, from, to);
     }
 }

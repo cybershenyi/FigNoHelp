@@ -462,6 +462,9 @@ pub fn command<'a>(id: &str, english: &'a str) -> Cow<'a, str> {
 /// A main-menu item's label: the catalog's menu wording for the id, else the command's. An English
 /// label ending in "…" (opens a dialog) keeps it.
 pub fn menu_item<'a>(id: &str, english: &'a str) -> Cow<'a, str> {
+    if id=="text.fillRows"{return Cow::Borrowed(crate::personal::title());}
+    if id=="object.deform" && current_code()=="zh-Hans"{return Cow::Borrowed("变形…");}
+    if id=="select.sameVariant" && current_code()=="zh-Hans" {return Cow::Borrowed("相同变体");}
     label(true, id, english)
 }
 

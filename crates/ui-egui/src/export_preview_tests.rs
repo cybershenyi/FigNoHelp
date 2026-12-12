@@ -339,3 +339,43 @@ fn a_jpg_setting_has_a_quality_field() {
     assert!(has_field(&mut u), "JPG again");
     assert_eq!(field(&mut u, "Quality").1, "64", "the setting kept its quality");
 }
+
+#[test]
+fn custom_svg_toggle_follows_selection() {
+    let mut s = Session::new();
+    let mut nodes = vec![];
+    for x in [0, 200] {
+        let r = crate::present_tests::id(&s.execute("shape.rectangle", &json!({"x":x,"y":0,"width":70,"height":60})).unwrap());
+        s.execute("export.add", &json!({"ids":[r],"setting":{"format":"svg"}})).unwrap();
+        nodes.push(r);
+    }
+    let mut u = crate::layers_drag_tests::Ui::new(s);
+    for (i, node) in nodes.iter().enumerate() {
+        u.app.run("select.set", json!({"ids":[node]}));
+        u.frame(vec![]);
+        egui::Popup::open_id(&u.ctx, egui::Id::unique(("export_more", 0)));
+        let labels = labelled(&mut u);
+        let p = labels.iter().find(|(l, _)| l == "Outline text").unwrap().1;
+        click(&mut u, p);
+        assert_eq!(u.app.session.prefs.svg_choices.unwrap()[1], i == 1);
+        egui::Popup::close_id(&u.ctx, egui::Id::unique(("export_more", 0)));
+    }
+}
+
+#[test]
+fn custom_top_bar_language_and_scale_do_not_zoom_canvas() {
+    let mut u = crate::layers_drag_tests::Ui::new(Session::new());
+    let initial = u.app.session.ds().unwrap().view.zoom;
+    let first = labelled(&mut u);
+    let language = first.iter().find(|(s, p)| p.y < 40.0 && (s == "中文" || s == "English")).unwrap();
+    click(&mut u, language.1);
+    assert_eq!(u.app.session.prefs.language, if language.0 == "中文" { "zh-Hans" } else { "en" });
+    let second = labelled(&mut u);
+    let scale = second.iter().find(|(s, p)| p.y < 40.0 && s.ends_with('%')).unwrap().1;
+    click(&mut u, scale);
+    let menu = labelled(&mut u);
+    let row = menu.iter().find(|(s, p)| p.y > 40.0 && s.trim() == "125%").unwrap();
+    click(&mut u, row.1);
+    assert_eq!(u.app.session.prefs.ui_scale, 1.25);
+    assert_eq!(u.app.session.ds().unwrap().view.zoom, initial);
+}

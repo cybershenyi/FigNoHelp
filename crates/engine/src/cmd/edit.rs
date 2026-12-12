@@ -13,8 +13,18 @@ use crate::params::{
 };
 use crate::{BatchStep, EngineError, Result, Session, bad, spec};
 
+pub fn variant_id(doc: &Document, n: &Node) -> Option<NodeId> {
+    let id = match &n.kind {
+        NodeKind::Instance { component, .. } => *component,
+        NodeKind::Component { .. } => n.id,
+        _ => return None,
+    };
+    matches!(doc.node(doc.node(id)?.parent?)?.kind, NodeKind::ComponentSet { .. }).then_some(id)
+}
+
 mod clipboard;
 mod css;
+pub mod personal;
 pub use css::{has_design_css_prefix, looks_like_design_css};
 pub mod design_images;
 mod props;
@@ -296,6 +306,8 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("select.parent", "Select parent", "{}", false, select_parent),
         spec!("select.next", "Select next sibling", "{}", false, |s, _| select_sibling(s, 1)),
         spec!("select.previous", "Select previous sibling", "{}", false, |s, _| select_sibling(s, -1)),
+        spec!("object.deform", "Transform selection", "{ids?, mode?:skew|free|mesh|perspective,x?,y?,grid?,copy?}", true, personal::transform),
+        spec!("text.fillRows", "Fill text rows", "{ids?,rows:[string]}", true, personal::fill),
         spec!("select.matching", "Select matching layers", "{}", false, select_matching),
         spec!("select.sameFill", "Select same fill", "{}", false, |s, _| select_same(s, |a, b| a.fills == b.fills && !a.fills.is_empty())),
         spec!("select.sameStroke", "Select same stroke", "{}", false, |s, _| select_same(s, |a, b| a.strokes == b.strokes
@@ -316,6 +328,16 @@ pub fn specs() -> Vec<CommandSpec> {
                 s,
                 |a, b| matches!((&a.kind, &b.kind), (NodeKind::Instance { component: x, .. }, NodeKind::Instance { component: y, .. }) if x == y),
             )
+        }),
+        spec!("select.sameVariant", "Select same variant", "{}", false, |s, _| {
+            let doc = s.doc()?;
+            let variant = s
+                .selection()
+                .first()
+                .and_then(|id| doc.node(*id))
+                .and_then(|n| variant_id(doc, n))
+                .ok_or_else(|| EngineError::Disabled("select.sameVariant".into(), "Select a variant or its instance".into()))?;
+            select_same(s, |_, n| matches!(n.kind,NodeKind::Instance{component,..} if component==variant))
         }),
         spec!("select.sameProperties", "Select same properties", "{}", false, |s, _| {
             select_same(s, |a, b| {

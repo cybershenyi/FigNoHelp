@@ -26,7 +26,7 @@ mod version;
 pub(crate) use export::FORBIDDEN_FILE_NAME_CHARS;
 #[cfg(test)]
 use export::add_member;
-pub(super) use export::export_setting;
+pub use export::export_setting;
 pub use export::{
     ExportJob, backdrop_layers, clipboard_selection_name, copy_png, copy_svg, design_bytes, drawn_layers, export_area, export_bytes,
     export_bytes_with, export_ids, export_jobs, export_scale, exportable_layers, fig_bytes, frames_pdf, jam_bytes, jobs_for, penpot_bytes,
@@ -155,7 +155,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "file.exportFramesPdf",
             "Export frames to PDF",
-            "{path?, page? (page id, default the current page), bleed? (PDF: points, or with a unit: \"3mm\", \"0.125in\", \"9pt\"), cropMarks?, bleedMarks?, cmyk?, outputIntent? (PDF print options; outputIntent: CMYK colour with the profile of its conversion as the output intent)}  every top-level frame in reading order, one PDF page each; returns base64 `data` without a path",
+            "{path?, ids? (ordered frames for editable PDF, no print marks; omitted exports all frames), page? (page id, default the current page), bleed? (PDF: points, or with a unit: \"3mm\", \"0.125in\", \"9pt\"), cropMarks?, bleedMarks?, cmyk?, outputIntent? (PDF print options; outputIntent: CMYK colour with the profile of its conversion as the output intent)}  every top-level frame in reading order, one PDF page each; returns base64 `data` without a path",
             false,
             export_frames_pdf
         ),

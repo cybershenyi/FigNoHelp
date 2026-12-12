@@ -106,6 +106,16 @@ pub fn export_nodes_pdf(doc: &Document, ids: &[NodeId]) -> Result<Vec<u8>, PdfEr
 /// One page per group of ids. For print, a page of one frame is trimmed to the frame's box (its
 /// shadows and outside strokes go into the bleed).
 pub fn export_groups(doc: &Document, groups: &[Vec<NodeId>], opts: &PdfOptions) -> Result<Vec<u8>, PdfError> {
+    export_checked(doc, groups, opts, false, false)
+}
+
+/// One selected frame per page. Never silently replace editable content with paths.
+pub fn editable_frames(doc: &Document, ids: &[NodeId], compact: bool) -> Result<Vec<u8>, PdfError> {
+    let groups: Vec<_> = ids.iter().map(|id| vec![*id]).collect();
+    export_checked(doc, &groups, &PdfOptions::default(), true, compact)
+}
+
+fn export_checked(doc: &Document, groups: &[Vec<NodeId>], opts: &PdfOptions, editable: bool, compact: bool) -> Result<Vec<u8>, PdfError> {
     // All pages are checked before bounds, raster fallbacks or PDF writing start.
     for group in groups {
         figcraft_render::check_export_depth(doc, group)?;
@@ -123,7 +133,7 @@ pub fn export_groups(doc: &Document, groups: &[Vec<NodeId>], opts: &PdfOptions) 
         }
         let first = g.first().copied().unwrap_or(NodeId(0));
         let frame = match g.as_slice() {
-            [one] if opts.print.extends_page() && doc.node(*one).is_some_and(|n| n.kind.is_frame_like()) => {
+            [one] if (editable || opts.print.extends_page()) && doc.node(*one).is_some_and(|n| n.kind.is_frame_like()) => {
                 doc.world_bounds(*one).filter(|b| rect_finite(*b) && b.width() > 0.0 && b.height() > 0.0)
             }
             _ => None,
@@ -138,6 +148,9 @@ pub fn export_groups(doc: &Document, groups: &[Vec<NodeId>], opts: &PdfOptions) 
     }
     if pages.is_empty() {
         return Err(PdfError::Empty);
+    }
+    if editable {
+        return craft_pdf::write::guard(|| write_inner(doc, &pages, opts, true, compact));
     }
     match write(doc, &pages, opts) {
         Err(e) if !opts.outline_text => {
@@ -173,10 +186,10 @@ fn rect_finite(r: Rect) -> bool {
 }
 
 fn write(doc: &Document, pages: &[(Vec<NodeId>, Rect)], opts: &PdfOptions) -> Result<Vec<u8>, PdfError> {
-    craft_pdf::write::guard(|| write_inner(doc, pages, opts))
+    craft_pdf::write::guard(|| write_inner(doc, pages, opts, false, false))
 }
 
-fn write_inner(doc: &Document, pages: &[(Vec<NodeId>, Rect)], opts: &PdfOptions) -> Result<Vec<u8>, PdfError> {
+fn write_inner(doc: &Document, pages: &[(Vec<NodeId>, Rect)], opts: &PdfOptions, editable: bool, compact: bool) -> Result<Vec<u8>, PdfError> {
     let print = &opts.print;
     let mut pdf = if print.writes_output_intent() {
         let output_intent = Some(print::output_intent().ok_or_else(|| PdfError::Write("the CMYK output intent profile".into()))?);
@@ -190,7 +203,11 @@ fn write_inner(doc: &Document, pages: &[(Vec<NodeId>, Rect)], opts: &PdfOptions)
     }
     pdf.set_metadata(meta);
     let mut ex = draw::Exporter::new(doc, opts);
-    for (ids, b) in pages {
+    ex.compact = compact;
+    for (page_index, (ids, b)) in pages.iter().enumerate() {
+        ex.live_text.clear();
+        ex.failed_font = None;
+        ex.check_text = editable;
         // Zero-area nodes (a line, an empty group) still get a (tiny) page.
         let (w, h) = (b.width().max(1.0), b.height().max(1.0));
         // The page's trim on a sheet grown by the bleed and the marks.
@@ -227,6 +244,29 @@ fn write_inner(doc: &Document, pages: &[(Vec<NodeId>, Rect)], opts: &PdfOptions)
             }
         }
         page.finish();
+        if editable {
+            // Catch rasterised parent groups as well as individual glyph fallbacks.
+            let mut stack = ids.clone();
+            while let Some(id) = stack.pop() {
+                let Some(n) = doc.node(id) else { continue };
+                if !n.visible || n.opacity <= 0.0 {
+                    continue;
+                }
+                if let figcraft_doc::NodeKind::Text(t) = &n.kind
+                    && !t.characters.trim().is_empty()
+                    && (!ex.live_text.contains(&id) || ex.failed_font.as_ref().is_some_and(|(key, _)| *key == id))
+                {
+                    let font = ex.failed_font.as_ref().filter(|(key, _)| *key == id).map_or(t.style.font_family.as_str(), |(_, name)| name.as_str());
+                    return Err(PdfError::Write(format!(
+                        "第 {} 页「{}」无法保留可编辑文字（{}），请检查字体、遮罩与特效 / Cannot embed editable text",
+                        page_index + 1,
+                        n.name,
+                        font
+                    )));
+                }
+                stack.extend(n.children.iter().copied());
+            }
+        }
     }
     pdf.finish().map_err(|e| PdfError::Write(format!("{e:?}")))
 }

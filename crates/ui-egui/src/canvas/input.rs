@@ -82,6 +82,34 @@ fn wheel_zoom(app: &mut FigApp, ctx: &egui::Context, zoom: f32, shift: bool) -> 
         app.canvas.wheel_is_mouse = mouse;
     }
     let invert = app.session.prefs.invert_zoom && !pinch;
+    // macOS accelerates the delta. Count the original wheel events in this frame
+    // instead, and swallow only this gesture's residual egui smoothing frames.
+    if latest.is_some() || pinch {
+        app.canvas.stepped_zoom = false;
+    }
+    if !pinch && !app.session.prefs.scroll_wheel_zoom && app.canvas.wheel_is_mouse {
+        let steps = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::MouseWheel { source, unit, delta, modifiers, .. }
+                        if modifiers.command && is_mouse_wheel(*source, *unit) && delta.y.is_finite() && delta.y != 0.0 =>
+                    {
+                        Some(if delta.y > 0.0 { 1i32 } else { -1i32 })
+                    }
+                    _ => None,
+                })
+                .fold(None, |sum, step| Some(sum.unwrap_or(0) + step))
+        });
+        if let Some(n) = steps {
+            app.canvas.stepped_zoom = true;
+            let k = if invert { -n } else { n };
+            return (egui::Vec2::ZERO, 1.10_f32.powi(k.clamp(-100, 100)));
+        }
+        if app.canvas.stepped_zoom && latest.is_none() {
+            return (egui::Vec2::ZERO, 1.0);
+        }
+    }
     if !app.session.prefs.scroll_wheel_zoom || !app.canvas.wheel_is_mouse || pinch {
         return (wheel, if invert { invert_zoom_factor(zoom) } else { zoom });
     }

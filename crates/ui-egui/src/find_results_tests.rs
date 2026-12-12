@@ -105,9 +105,15 @@ fn next_and_previous_step_through_the_matches_framing_each() {
         u.frame(vec![]);
         assert_eq!(selection(&u), vec![ids[k]], "Next selects match {k}");
         let now = view(&u);
-        assert_ne!(now, last, "the view moves to match {k}");
-        u.app.session.execute("view.zoomSelection", &json!({})).unwrap();
-        assert_eq!(view(&u), now, "the view frames match {k}");
+        // Navigation keeps context. Explicit zoom-to-selection remains a separate action.
+        assert_eq!(now.2, last.2, "short results must not zoom in");
+        let ds = u.app.session.ds().unwrap();
+        let r = ds.doc.world_bounds(ids[k]).unwrap();
+        let (x, y) = ds.view.page_to_screen(r.x0, r.y0);
+        assert!(x >= 0. && y >= 0. && x + r.width() * now.2 <= ds.view.vw && y + r.height() * now.2 <= ds.view.vh);
+        if k == 1 {
+            assert_eq!(last, now, "already visible matches leave the camera alone");
+        }
         last = now;
     }
     press(&mut u, Key::Tab, Modifiers::SHIFT);
@@ -163,5 +169,38 @@ fn editing_the_query_drops_the_results_and_picks_of_the_old_one() {
         u.frame(vec![]);
         let f = u.app.ui.find.as_ref().unwrap();
         assert!(f.results.is_empty() && f.picked.is_empty() && f.current.is_none(), "{query:?}: the old results are gone");
+    }
+}
+
+#[test]
+fn personal_rows_follow_canvas_order_and_undo_together() {
+    let (mut u, ids) = five();
+    let mut reversed = ids.clone();
+    reversed.reverse();
+    assert!(u.app.session.execute("text.fillRows", &json!({"ids":reversed,"rows":["one"]})).is_err());
+    u.app.session.execute("text.fillRows", &json!({"ids":reversed,"rows":["A","B","","D","E"]})).unwrap();
+    assert_eq!(chars(&u, ids[0]), "A");
+    assert_eq!(chars(&u, ids[2]), "");
+    assert_eq!(chars(&u, ids[4]), "E");
+    u.app.session.execute("edit.undo", &json!({})).unwrap();
+    for (i, id) in ids.into_iter().enumerate() {
+        assert_eq!(chars(&u, id), format!("cat {i}"));
+    }
+}
+#[test]
+fn personal_skew_keeps_text_and_other_warps_keep_the_source() {
+    let (mut u, ids) = five();
+    let s = &mut u.app.session;
+    let before = s.doc().unwrap().world_transform(ids[0]);
+    s.execute("object.deform", &json!({"ids":[ids[0]],"mode":"skew","x":17})).unwrap();
+    assert_ne!(s.doc().unwrap().world_transform(ids[0]), before);
+    assert!(s.doc().unwrap().get(ids[0]).unwrap().kind.text().is_some());
+    let mut grid = figcraft_engine::cmd::edit::personal::unit_grid();
+    grid[0] = [0.1, 0.1];
+    grid[4] = [0.5, 0.6];
+    for mode in ["free", "perspective", "mesh"] {
+        let r = s.execute("object.deform", &json!({"ids":[ids[0]],"mode":mode,"grid":grid,"copy":true})).unwrap();
+        assert_ne!(r["ids"][0], json!(ids[0]));
+        assert!(s.doc().unwrap().get(ids[0]).unwrap().kind.text().is_some());
     }
 }

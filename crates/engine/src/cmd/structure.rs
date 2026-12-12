@@ -1040,10 +1040,65 @@ fn add_layout(doc: &Document, frame: NodeId, new_wrap: bool, group: bool, dir: O
 
 /// Add inferred auto layout to existing frames or one group converted in place; wrap other
 /// selections. Preserve mask boundaries and a converted group's Fill sizing in its parent.
+/// A text label on a plain rectangle is a button, not two adjacent flow items.
+/// Keep the rectangle id and its paints, corners, stroke and effects intact.
+fn button_pair(doc: &Document, ids: &[NodeId]) -> Option<(NodeId, NodeId, [f64; 4])> {
+    let [a, b] = ids else { return None };
+    let (bg, label) = if matches!(doc.node(*a)?.kind, NodeKind::Rectangle) { (*a, *b) } else { (*b, *a) };
+    let (base, text) = (doc.node(bg)?, doc.node(label)?);
+    if !matches!(base.kind, NodeKind::Rectangle)
+        || !matches!(text.kind, NodeKind::Text(_))
+        || base.parent != text.parent
+        || base.is_mask
+        || text.is_mask
+        || base.locked
+        || text.locked
+        || !base.visible
+        || !text.visible
+        || doc.index_in_parent(bg)? + 1 != doc.index_in_parent(label)?
+        || [base, text].iter().any(|n| n.transform.as_coeffs()[..4] != [1.0, 0.0, 0.0, 1.0])
+    {
+        return None;
+    }
+    let r = figcraft_geom::transform_rect_bbox(base.transform, base.local_rect());
+    let t = figcraft_geom::transform_rect_bbox(text.transform, text.local_rect());
+    let padding = [t.y0 - r.y0, r.x1 - t.x1, r.y1 - t.y1, t.x0 - r.x0];
+    if padding.iter().any(|p| !p.is_finite() || *p < 0.0) {
+        return None;
+    }
+    Some((bg, label, padding))
+}
+
+fn hug_label(doc: &mut Document, id: NodeId) -> Result<()> {
+    let n = doc.get_mut(id)?;
+    if let NodeKind::Text(t) = &mut n.kind {
+        t.auto_resize = figcraft_doc::TextAutoResize::WidthAndHeight;
+        n.child_layout.sizing_h = Sizing::Hug;
+        n.child_layout.sizing_v = Sizing::Hug;
+        n.child_layout.absolute = false;
+    }
+    Ok(())
+}
+
 fn layout_add(s: &mut Session, p: &Value) -> Result<Value> {
     let ids = req_targets("layout.add", s, p)?;
     let dir = string(p, "direction");
     let doc = s.doc()?;
+    if dir.is_none()
+        && let Some((bg, label, padding)) = button_pair(doc, &ids)
+    {
+        let doc = s.doc_mut()?;
+        let frame = doc.get_mut(bg)?;
+        frame.kind = NodeKind::Frame;
+        frame.layout =
+            Some(AutoLayout { padding, main_align: MainAlign::Center, cross_align: figcraft_doc::CrossAlign::Center, ..Default::default() });
+        frame.child_layout.sizing_h = Sizing::Hug;
+        frame.child_layout.sizing_v = Sizing::Hug;
+        doc.reparent(label, bg, None)?;
+        hug_label(doc, label)?;
+        s.set_selection(vec![bg]);
+        return Ok(json!({"ids":[bg]}));
+    }
     let all_frames = ids.iter().all(|i| doc.node(*i).is_some_and(|n| n.kind.is_frame_like() && n.layout.is_none()));
     let single_group = ids.len() == 1 && ids.first().and_then(|i| doc.node(*i)).is_some_and(|n| matches!(n.kind, NodeKind::Group));
     let in_place = all_frames || single_group;
@@ -1053,7 +1108,7 @@ fn layout_add(s: &mut Session, p: &Value) -> Result<Value> {
             // leave them in a single fixed-size layout item and add an unnecessary layer.
             convert(s, &json!({"ids": ids}), "layout.add", true)?;
         }
-        ids
+        ids.clone()
     } else {
         // Wrap non-frames in a new frame without a fill, then add auto layout to it.
         let r = wrap(s, &json!({"ids": ids}), "layout.add", Wrap::Frame)?;
@@ -1066,7 +1121,16 @@ fn layout_add(s: &mut Session, p: &Value) -> Result<Value> {
     let doc = s.doc_mut()?;
     for f in &targets {
         let plan = add_layout(doc, *f, !in_place, single_group, dir.as_deref());
-        let al = plan.layout;
+        let mut al = plan.layout;
+        if !in_place
+            && dir.is_none()
+            && let [label] = ids.as_slice()
+            && matches!(doc.get(*label)?.kind, NodeKind::Text(_))
+        {
+            hug_label(doc, *label)?;
+            al.main_align = MainAlign::Center;
+            al.cross_align = figcraft_doc::CrossAlign::Center;
+        }
         let mut kids = doc.get(*f)?.children.clone();
         sort_layout_children(doc, &mut kids, al.mode);
         let empty = doc.node(*f).is_some_and(|n| n.children.iter().filter_map(|c| doc.node(*c)).all(|c| !c.visible || c.child_layout.absolute));

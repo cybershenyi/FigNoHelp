@@ -55,6 +55,18 @@ pub(crate) fn draw_text(ex: &mut Exporter, s: &mut Surface, n: &Node, xf: Affine
     let (w, h) = (n.width, n.height);
     let frame = PaintFrame { size: PaintSize { width: w, height: h }, transform: gxf };
     let chars: Vec<char> = t.characters.chars().collect();
+    if ex.check_text {
+        for g in &layout.glyphs {
+            if g.gid == 0 || (g.char_end > g.char_start && !g.coords.is_empty()) {
+                ex.failed_font.get_or_insert_with(|| (n.id, g.face.family.clone()));
+            }
+        }
+        for style in &layout.styles {
+            if !figcraft_text::has_family(&style.font_family) {
+                ex.failed_font.get_or_insert_with(|| (n.id, style.font_family.clone()));
+            }
+        }
+    }
     let styles: BTreeSet<usize> = layout.glyphs.iter().map(|g| g.style).chain(layout.decorations.iter().map(|d| d.style)).collect();
     // Every run's fills, then the inner shadows over them, then the strokes on top.
     let mut stroked = Vec::new();
@@ -74,12 +86,14 @@ pub(crate) fn draw_text(ex: &mut Exporter, s: &mut Surface, n: &Node, xf: Affine
         for d in decoration_of.remove(&k).unwrap_or_default().into_iter().filter_map(|i| layout.decorations.get(i)) {
             decorations.extend(d.path());
         }
+        let check_run = ex.check_text && ex.masking == 0 && ex.tiling == 0 && glyph_of.get(&k).is_some_and(|v| !v.is_empty());
         let mut outlines = BezPath::new();
         for g in glyph_of.remove(&k).unwrap_or_default().into_iter().filter_map(|i| layout.glyphs.get(i)) {
             outlines.extend(g.path());
         }
         outlines.extend(decorations.iter());
         let mut real_text_written = false;
+        let mut native = false;
         for p in fills {
             if !p.visible || !above(p.opacity, 0.0) {
                 continue;
@@ -91,14 +105,59 @@ pub(crate) fn draw_text(ex: &mut Exporter, s: &mut Surface, n: &Node, xf: Affine
             if embeddable && !real_text_written && !ex.opts.outline_text && layout.on_path.is_none() {
                 // The first fill writes the text itself; the rest paint its outlines on top.
                 real_text_written = true;
-                let mut rest = glyph_runs(ex, s, GlyphSelection { layout: &layout, style: k, chars: &chars }, p, frame);
+                let st = &n.stroke;
+                let stroke = if ex.check_text
+                    && inner.is_empty()
+                    && decorations.elements().is_empty()
+                    && fills.len() == 1
+                    && n.strokes.len() == 1
+                    && n.has_visible_stroke()
+                    && st.align == figcraft_doc::StrokeAlign::Center
+                    && st.join == figcraft_doc::StrokeJoin::Miter
+                    && st.weight > 0.
+                    && st.weight.is_finite()
+                    && st.dashes.is_empty()
+                    && st.profile().is_none()
+                    && st.brush.is_none()
+                    && st.dynamic.is_none()
+                    && st.sides.is_none()
+                    && blend(p.blend).is_none()
+                    && blend(n.strokes[0].blend).is_none()
+                    && matches!(p.kind, PaintKind::Solid { .. })
+                    && matches!(n.strokes[0].kind, PaintKind::Solid { .. })
+                    && layout.glyphs.iter().filter(|g| g.style == k).all(|g| glyph_scale(g) == Some((1., 1.)))
+                {
+                    vector_paint(&n.strokes[0], w, h, ex.ink())
+                        .filter(|(_, o)| o.get() == 1. && vector_paint(p, w, h, ex.ink()).is_some_and(|(_, a)| a.get() == 1.))
+                        .map(|(paint, opacity)| krilla::paint::Stroke {
+                            paint,
+                            opacity,
+                            width: st.weight as f32,
+                            miter_limit: st.miter_limit.max(1.) as f32,
+                            ..Default::default()
+                        })
+                } else {
+                    None
+                };
+                native = stroke.is_some();
+                let mut rest = glyph_runs(ex, s, GlyphSelection { layout: &layout, style: k, chars: &chars }, p, frame, stroke);
+                if check_run && !rest.elements().is_empty() {
+                    ex.failed_font.get_or_insert_with(|| (n.id, t.style.font_family.clone()));
+                }
                 rest.extend(decorations.iter());
                 ex.fill(s, &rest, FillRule::NonZero, p, frame);
             } else {
                 ex.fill(s, &outlines, FillRule::NonZero, p, frame);
             }
         }
-        if n.has_visible_stroke() {
+        if check_run {
+            if real_text_written {
+                ex.live_text.insert(n.id);
+            } else {
+                ex.failed_font.get_or_insert_with(|| (n.id, t.style.font_family.clone()));
+            }
+        }
+        if !native && n.has_visible_stroke() {
             stroked.push(outlines);
         }
     }
@@ -178,7 +237,14 @@ impl Exporter<'_> {
 
 /// Write the glyphs of style `style` as real text filled with `p` (layout space, mapped to the
 /// page by `gxf`). Returns the outlines of glyphs that can't be written as text.
-fn glyph_runs(ex: &mut Exporter, s: &mut Surface, selection: GlyphSelection<'_>, p: &Paint, frame: PaintFrame) -> BezPath {
+fn glyph_runs(
+    ex: &mut Exporter,
+    s: &mut Surface,
+    selection: GlyphSelection<'_>,
+    p: &Paint,
+    frame: PaintFrame,
+    stroke: Option<krilla::paint::Stroke>,
+) -> BezPath {
     let GlyphSelection { layout, style, chars } = selection;
     let mut rest = BezPath::new();
     for line in &layout.lines {
@@ -202,7 +268,7 @@ fn glyph_runs(ex: &mut Exporter, s: &mut Surface, selection: GlyphSelection<'_>,
             let continues = run.as_ref().is_some_and(|r| r.face == g.face.id && (r.size - g.size).abs() < 1e-9 && r.scale == scale);
             if !continues {
                 if let Some(r) = run.take() {
-                    write_run(s, r, p, frame, ex.ink());
+                    write_run(s, r, p, frame, ex.ink(), stroke.clone());
                 }
                 let (x0, y0) = (g.x, g.y);
                 run = Some(Run { face: g.face.id, font, size: g.size, x0, y0, scale, glyphs: Vec::new(), text: String::new(), last_chars: None });
@@ -212,7 +278,7 @@ fn glyph_runs(ex: &mut Exporter, s: &mut Surface, selection: GlyphSelection<'_>,
             }
         }
         if let Some(r) = run.take() {
-            write_run(s, r, p, frame, ex.ink());
+            write_run(s, r, p, frame, ex.ink(), stroke.clone());
         }
     }
     rest
@@ -243,7 +309,7 @@ fn push_glyph(r: &mut Run, g: &Glyph, chars: &[char]) {
     r.glyphs.push((g.gid, g.x, g.y, g.advance, range));
 }
 
-fn write_run(s: &mut Surface, r: Run, p: &Paint, frame: PaintFrame, ink: crate::print::Ink) {
+fn write_run(s: &mut Surface, r: Run, p: &Paint, frame: PaintFrame, ink: crate::print::Ink, stroke: Option<krilla::paint::Stroke>) {
     if r.glyphs.is_empty() {
         return;
     }
@@ -271,9 +337,10 @@ fn write_run(s: &mut Surface, r: Run, p: &Paint, frame: PaintFrame, ink: crate::
     }
     let squeeze = Affine::translate((x0, y0)) * Affine::scale_non_uniform(sx, sy) * Affine::translate((-x0, -y0));
     s.push_transform(&to_xf(frame.transform * squeeze));
-    s.set_stroke(None);
+    s.set_stroke(stroke);
     s.set_fill(Some(Fill { paint, opacity, rule: FillRule::NonZero }));
     s.draw_glyphs(Point::from_xy(r.x0 as f32, r.y0 as f32), &glyphs, r.font, &r.text, size as f32, false);
+    s.set_stroke(None);
     s.pop();
     if pb.is_some() {
         s.pop();

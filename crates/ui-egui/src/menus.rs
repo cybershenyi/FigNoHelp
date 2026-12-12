@@ -101,6 +101,23 @@ pub fn invoke(app: &mut FigApp, id: &str) {
         return;
     }
     match id {
+        "text.fillRows" => crate::personal::open(app, true),
+        "object.deform" => crate::personal::open(app, false),
+        _ if id.starts_with("personal.recent.") => {
+            let key = id.trim_start_matches("personal.recent.");
+            let p = if key == "clear" {
+                json!({"clear":true})
+            } else if let Ok(i) = key.parse::<usize>()
+                && let Some(path) = crate::home_recents::listed(&app.session.prefs.recent_files).nth(i)
+            {
+                json!({"path":path})
+            } else {
+                return;
+            };
+            if app.run_user("file.openRecent", p).is_some_and(|r| r.get("index").is_some()) {
+                app.ui.home = false;
+            }
+        }
         // Edit ▸ Delete (and the Delete binding) with an interaction open in the Prototype tab
         // removes that interaction, not the layer (#767).
         "edit.delete" if app.ui_context.clone().is_some_and(|ctx| crate::proto_panel::delete_selected_interaction(app, &ctx)) => {}
@@ -341,7 +358,7 @@ pub(crate) fn export_page_file(app: &mut FigApp, id: &str, ext: &str, params: Va
         return;
     }
     let id = id.to_string();
-    app.pick_save(tr("Export"), &file, &[ext], move |app, p| {
+    app.pick_export(tr("Export"), &file, &[ext], move |app, p| {
         let mut params = params;
         params["path"] = json!(p.to_string_lossy());
         if let Some(r) = app.run(&id, params) {
@@ -351,6 +368,32 @@ pub(crate) fn export_page_file(app: &mut FigApp, id: &str, ext: &str, params: Va
 }
 
 /// Whether a menu id is available (registered in the engine or handled by the UI).
+pub fn applicable(app: &FigApp, id: &str) -> bool {
+    if id == "text.fillRows" {
+        return app
+            .session
+            .doc()
+            .ok()
+            .is_some_and(|doc| !figcraft_engine::cmd::edit::personal::text_targets(doc, &app.session.selection()).is_empty());
+    }
+    if id == "object.deform" {
+        return !app.session.selection().is_empty();
+    }
+    !id.starts_with("select.same")
+        || app.session.doc().ok().is_some_and(|doc| {
+            let Some(n) = app.session.selection().first().and_then(|i| doc.node(*i)) else { return false };
+            use figcraft_doc::NodeKind;
+            match id {
+                "select.sameFill" => !n.fills.is_empty(),
+                "select.sameStroke" => !n.strokes.is_empty(),
+                "select.sameEffect" => !n.effects.is_empty(),
+                "select.sameText" | "select.sameFont" => matches!(n.kind, NodeKind::Text(_)),
+                "select.sameInstance" => matches!(n.kind, NodeKind::Instance { .. }),
+                "select.sameVariant" => figcraft_engine::cmd::edit::variant_id(doc, n).is_some(),
+                _ => true,
+            }
+        })
+}
 pub fn available(id: &str) -> bool {
     !id.is_empty()
         && (figcraft_engine::find_command(id).is_some() || UI_COMMANDS.contains(&id))
@@ -360,7 +403,7 @@ pub fn available(id: &str) -> bool {
 
 /// Commands this platform can't run, left out of its menus: the browser can neither start another
 /// app nor see the file it saves, and has no video encoder.
-fn platform_hides(id: &str) -> bool {
+pub fn platform_hides(id: &str) -> bool {
     cfg!(target_arch = "wasm32") && matches!(id, "image.editInPhotoCraft" | "motion.export")
 }
 
@@ -411,7 +454,8 @@ fn menu_level(app: &mut FigApp, ui: &mut Ui, prefix: &str) -> bool {
                 continue;
             }
             // One window in the browser.
-            let enabled = available(m.id) && !(m.id == "window.new" && ui.ctx().embed_viewports());
+            let applicable = applicable(app, m.id);
+            let enabled = applicable && available(m.id) && !(m.id == "window.new" && ui.ctx().embed_viewports());
             let checked = figcraft_engine::cmd::view::checked(&app.session, m.id).unwrap_or(false);
             let (hit, highlighted) =
                 item_row(ui, &i18n::menu_item(m.id, m.label), crate::shortcuts::shortcut(m.id).unwrap_or(""), enabled, checked, &t);
@@ -490,7 +534,7 @@ fn over_menu(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.pointer.interact_pos()).and_then(|p| ctx.layer_id_at(p)).is_some_and(|l| l.order == egui::Order::Foreground)
 }
 
-const TOP_MENUS: &[&str] = &[
+pub const TOP_MENUS: &[&str] = &[
     tr_noop("File"),
     tr_noop("Edit"),
     tr_noop("View"),
@@ -607,6 +651,20 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
                 #[cfg(not(target_arch = "wasm32"))]
                 if has_sel && crate::chat::context_menu(app, ui, &t) {
                     close = true;
+                }
+                if has_sel {
+                    if submenu(ui, "personal-plugins", tr("Plugins"), &t, |ui| {
+                        item(ui, crate::personal::title(), "", applicable(app, "text.fillRows"), false, &t).then_some(())
+                    })
+                    .is_some()
+                    {
+                        invoke(app, "text.fillRows");
+                        close = true;
+                    }
+                    if item(ui, &i18n::menu_item("object.deform", "Transform…"), "", true, false, &t) {
+                        invoke(app, "object.deform");
+                        close = true;
+                    }
                 }
                 // Sections in the selection add a contents toggle naming what it will do.
                 let section_toggle = app.session.doc().ok().and_then(|doc| {

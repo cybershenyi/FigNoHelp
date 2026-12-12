@@ -35,6 +35,7 @@ pub mod i18n;
 pub mod icons;
 pub mod live;
 pub mod menus;
+mod personal;
 pub mod motion;
 pub mod notices;
 mod packed;
@@ -669,6 +670,7 @@ impl UiState {
 
 /// UI-only state (serialisable for `ui.inspect`).
 pub struct UiState {
+    pub(crate) personal:Option<personal::Tool>,
     /// The widths asked for the side panels (a drag of their edge; [`fit_panels`] gives what a
     /// small window draws).
     pub left_width: f32,
@@ -1097,7 +1099,7 @@ impl Default for UiState {
             export_thumb: false,
             zoom_menu: false,
             find: None,
-            batch_rename: None,
+            personal:None,batch_rename: None,
             left_collapsed: false,
             nav_bar_out: false,
             nav_bar_focus: false,

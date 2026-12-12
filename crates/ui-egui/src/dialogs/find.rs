@@ -143,7 +143,22 @@ pub(crate) fn step_to(app: &mut FigApp, f: &mut FindUi, k: usize) {
         app.run("page.select", json!({"id": page}));
     }
     app.run("select.set", json!({"ids": [r.id]}));
-    app.run("view.zoomSelection", json!({}));
+    // Keep nearby rows visible and leave room for the floating search window.
+    if let Ok(ds) = app.session.ds_mut()
+        && let Some(b) = ds.doc.bounds_of(&[r.id])
+    {
+        let v = &mut ds.view;
+        let left = 320.0_f64.min(v.vw * 0.38);
+        let w = (v.vw - left - 64.).max(1.);
+        let h = (v.vh - v.bottom_inset - 64.).max(1.);
+        let z = v.zoom.min(w / b.width().max(160.)).min(h / b.height().max(96.)).max(0.01);
+        let (x, y) = v.page_to_screen(b.x0, b.y0);
+        if z < v.zoom || x < left + 32. || y < 32. || x + b.width() * z > v.vw - 32. || y + b.height() * z > v.vh - v.bottom_inset - 32. {
+            v.zoom = z;
+            v.cx = b.center().x - left / (2. * z);
+            v.cy = b.center().y + v.bottom_inset / (2. * z);
+        }
+    }
     f.current = Some(k);
 }
 

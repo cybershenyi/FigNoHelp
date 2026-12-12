@@ -246,3 +246,34 @@ fn the_toolbar_strip_is_zero_when_the_interface_is_hidden() {
     u.frame(vec![]);
     assert_eq!(u.app.session.ds().unwrap().view.bottom_inset, 0.0, "hidden");
 }
+
+#[test]
+fn custom_shift_a_button_hugs_text() {
+    for pair in [false, true] {
+        let mut s = Session::new();
+        let mut ids = Vec::new();
+        if pair {
+            ids.push(id(s
+                .execute("shape.rectangle", &json!({"x":0,"y":0,"width":220,"height":70,"props":{"fill":"#FF3333","cornerRadius":10}}))
+                .unwrap()));
+        }
+        let label = id(s.execute("text.create", &json!({"x":20,"y":12,"text":"OK"})).unwrap());
+        ids.push(label);
+        s.set_selection(ids);
+        let mut u = Ui::new(s);
+        press(&mut u, Key::A, Modifiers::SHIFT);
+        let s = &mut u.app.session;
+        let btn = s.selection()[0];
+        let before = s.doc().unwrap().node(btn).unwrap().clone();
+        assert_eq!(before.children, vec![label]);
+        let pad = before.layout.as_ref().unwrap().padding;
+        assert!(pad.iter().all(|n| *n > 0.));
+        if pair {
+            assert!(!before.fills.is_empty());
+        }
+        s.execute("node.set", &json!({"id":label,"props":{"characters":"Confirm and continue","fontSize":28}})).unwrap();
+        let after = s.doc().unwrap().node(btn).unwrap();
+        assert!(after.width > before.width && after.height > before.height);
+        assert_eq!(after.layout.as_ref().unwrap().padding, pad);
+    }
+}

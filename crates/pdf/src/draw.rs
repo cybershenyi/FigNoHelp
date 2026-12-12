@@ -37,6 +37,10 @@ pub(crate) struct PaintFrame {
 
 pub(crate) struct Exporter<'a> {
     pub doc: &'a Document,
+    pub check_text: bool,
+    pub compact: bool,
+    pub live_text: std::collections::BTreeSet<figcraft_doc::NodeId>,
+    pub failed_font: Option<(figcraft_doc::NodeId, String)>,
     pub opts: &'a PdfOptions,
     /// Page coordinates → PDF page coordinates for the page being drawn.
     pub page_origin: Affine,
@@ -230,6 +234,10 @@ impl<'a> Exporter<'a> {
     pub(crate) fn new(doc: &'a Document, opts: &'a PdfOptions) -> Self {
         Self {
             doc,
+            check_text: false,
+            compact: false,
+            live_text: Default::default(),
+            failed_font: None,
             opts,
             page_origin: Affine::IDENTITY,
             page_rect: Rect::ZERO,
@@ -564,6 +572,24 @@ impl<'a> Exporter<'a> {
                     Sniffed::Other => None,
                 }
             });
+            // Only opt-in, opaque continuous-tone images. Never recompress an intact JPEG.
+            if self.compact
+                && ink == Ink::Rgb
+                && pw >= 128
+                && ph >= 128
+                && !data.and_then(|d| d.bytes()).is_some_and(|raw| matches!(sniff(&raw), Sniffed::Jpeg))
+                && pm.data().chunks_exact(4).all(|p| p[3] == 255)
+            {
+                let colors: std::collections::BTreeSet<_> =
+                    pm.data().chunks_exact(4).step_by(((pw as usize * ph as usize) / 4096).max(1)).map(|p| [p[0], p[1], p[2]]).collect();
+                if colors.len() > 128
+                    && let Ok(bytes) = figcraft_render::encode_jpeg(&pm, figcraft_color::Color::WHITE, 90)
+                    && data.and_then(|d| d.bytes()).is_none_or(|raw| bytes.len() < raw.len())
+                    && let Ok(image) = Image::from_jpeg(krilla::Data::from(bytes), true)
+                {
+                    return (image, pw, ph);
+                }
+            }
             let image = original.filter(|i| i.size() == (pw, ph)).unwrap_or_else(|| ink.bitmap(figcraft_render::to_rgba8(&pm), pw, ph));
             (image, pw, ph)
         });

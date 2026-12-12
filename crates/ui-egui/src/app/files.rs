@@ -245,6 +245,37 @@ impl FigApp {
         self.start_dialog(|services| services.pick_open(title, exts), true, done);
     }
 
+    /// Only an actual native export picker can give a one-shot destination.
+    /// Neither control requests nor synthetic clicks may extend the automation roots.
+    pub(crate) fn pick_export(&mut self, title: &str, name: &str, exts: &[&str], done: impl FnOnce(&mut FigApp, PathBuf) + 'static) {
+        let manual = !figcraft_engine::file_access::automated();
+        self.pick_save(title, name, exts, move |app, p| {
+            if let Some(folder) = p.parent() {
+                let destination = folder.to_path_buf();
+                app.with_export_folder(manual, &destination, move |app| done(app, p));
+            }
+        });
+    }
+
+    pub(crate) fn pick_export_folder(&mut self, title: &str, done: impl FnOnce(&mut FigApp, PathBuf) + 'static) {
+        let manual = !figcraft_engine::file_access::automated();
+        self.pick_folder(title, move |app, dir| {
+            app.with_export_folder(manual, &dir.clone(), move |app| done(app, dir));
+        });
+    }
+
+    fn with_export_folder(&mut self, manual: bool, dir: &Path, done: impl FnOnce(&mut FigApp)) {
+        use figcraft_engine::file_access::{self, Roots};
+        if manual && !file_access::automated() && file_access::current().is_some() {
+            match Roots::new(&[], &[dir.to_string_lossy().into_owned()]) {
+                Ok(roots) => file_access::confined(Some(&Arc::new(roots)), || done(self)),
+                Err(error) => self.toast(error),
+            }
+        } else {
+            done(self)
+        }
+    }
+
     /// Pick where to save; `done` runs as [`FigApp::pick_open`]'s does.
     pub fn pick_save(&mut self, title: &str, name: &str, exts: &[&str], done: impl FnOnce(&mut FigApp, PathBuf) + 'static) {
         self.start_dialog(|services| services.pick_save(title, name, exts), true, done);
