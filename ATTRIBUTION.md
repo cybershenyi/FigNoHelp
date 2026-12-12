@@ -49,3 +49,11 @@ egui's default fonts (compiled into the `egui`/`epaint` crates) keep their own l
 | Path | Contributor | Source | Licence | Review |
 |---|---|---|---|---|
 | `crates/ui-egui/locales/ar.toml` | @hussain-hz with OpenAI Codex (AI-assisted) | Original Arabic wording from FigCraft's English catalog and engine command labels; no proprietary localisation consulted | MIT OR Apache-2.0 | Draft; native-speaker review and maintainer approval pending |
+
+## Personal edition showcase
+
+The FORM / 27 poster series in `examples/Form.figcraft`, its render in
+`docs/images/art-form-series.png` and the four `docs/images/shot-personal-*.png`
+captures were created for this fork with Codex using original geometry and
+FigCraft drawing commands. Licensed under MIT OR Apache-2.0. Font and brand
+rights remain with their respective owners.
