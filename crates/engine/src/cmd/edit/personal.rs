@@ -73,6 +73,17 @@ pub fn shear(x: f64, y: f64) -> Affine {
     Affine::new([1., b, a, 1. + a * b, 0., 0.])
 }
 
+pub fn without_strokes(doc: &Document, ids: &[NodeId]) -> Document {
+    let mut tmp = doc.clone();
+    for &id in ids {
+        for child in doc.subtree(id) {
+            if let Some(n) = tmp.node_mut(child) {
+                n.strokes.clear();
+            }
+        }
+    }
+    tmp
+}
 pub(super) fn transform(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "object.deform";
     let mut ids = roots(s.doc()?, &req_targets(cmd, s, p)?);
@@ -81,6 +92,7 @@ pub(super) fn transform(s: &mut Session, p: &Value) -> Result<Value> {
     if ids.is_empty() || ids.iter().any(|i| s.doc().ok().and_then(|d| d.node(*i)).is_none_or(|n| n.locked || n.is_page())) {
         return Err(bad(cmd, "Select unlocked layers"));
     }
+    let include = p["includeStroke"].as_bool().unwrap_or(true);
     if mode == "skew" {
         let x = num_or(p, "x", 0.);
         let y = num_or(p, "y", 0.);
@@ -92,6 +104,13 @@ pub(super) fn transform(s: &mut Session, p: &Value) -> Result<Value> {
             ids = s.selection();
         }
         let doc = s.doc_mut()?;
+        if !include {
+            for &id in &ids {
+                for child in doc.subtree(id) {
+                    doc.get_mut(child)?.strokes.clear();
+                }
+            }
+        }
         let b = doc.bounds_of(&ids).ok_or_else(|| bad(cmd, "No bounds"))?;
         let t = Affine::translate(b.center().to_vec2());
         let mat = t * shear(x, y) * t.inverse();
@@ -109,6 +128,13 @@ pub(super) fn transform(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(cmd, "Control point out of bounds"));
     }
     let doc = s.doc()?;
+    let reduced;
+    let doc = if include {
+        doc
+    } else {
+        reduced = without_strokes(doc, &ids);
+        &reduced
+    };
     let id = ids[0];
     let n = doc.get(id)?;
     let parent = n.parent.ok_or_else(|| bad(cmd, "Missing parent"))?;

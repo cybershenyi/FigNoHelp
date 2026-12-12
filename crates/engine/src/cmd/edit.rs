@@ -306,8 +306,14 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("select.parent", "Select parent", "{}", false, select_parent),
         spec!("select.next", "Select next sibling", "{}", false, |s, _| select_sibling(s, 1)),
         spec!("select.previous", "Select previous sibling", "{}", false, |s, _| select_sibling(s, -1)),
-        spec!("object.deform", "Transform selection", "{ids?, mode?:skew|free|mesh|perspective,x?,y?,grid?,copy?}", true, personal::transform),
-        spec!("text.fillRows", "Fill text rows", "{ids?,rows:[string]}", true, personal::fill),
+        spec!(
+            "object.deform",
+            "Transform selection",
+            "{ids?, mode? (skew|free|mesh|perspective), x?, y?, grid?, copy?, includeStroke?}",
+            true,
+            personal::transform
+        ),
+        spec!("text.fillRows", "Fill text rows", "{ids?, rows (array of strings)}", true, personal::fill),
         spec!("select.matching", "Select matching layers", "{}", false, select_matching),
         spec!("select.sameFill", "Select same fill", "{}", false, |s, _| select_same(s, |a, b| a.fills == b.fills && !a.fills.is_empty())),
         spec!("select.sameStroke", "Select same stroke", "{}", false, |s, _| select_same(s, |a, b| a.strokes == b.strokes

@@ -32,6 +32,8 @@ pub(crate) struct Tool {
     fill: bool,
     rows: String,
     copy: bool,
+    include: bool,
+    zoom: f32,
     p: Params,
     texture: Option<egui::TextureHandle>,
     first: bool,
@@ -48,7 +50,18 @@ pub(crate) fn open(app: &mut FigApp, fill: bool) {
         });
         return;
     }
-    app.ui.personal = Some(Tool { uid: ds.uid, ids, fill, rows: String::new(), copy: false, p: Params::default(), texture: None, first: true });
+    app.ui.personal = Some(Tool {
+        uid: ds.uid,
+        ids,
+        fill,
+        rows: String::new(),
+        copy: false,
+        include: true,
+        zoom: 1.,
+        p: Params::default(),
+        texture: None,
+        first: true,
+    });
 }
 fn lines(text: &str) -> Vec<String> {
     text.replace("\r\n", "\n").replace('\r', "\n").split_terminator('\n').map(str::to_owned).collect()
@@ -120,9 +133,16 @@ pub(crate) fn show(app: &mut FigApp, ctx: &Context) {
                 ui.label(lang("拖动控制点 · 应用后生成位图，文字将不可编辑", "Drag handles · Raster output, text will not be editable"));
             }
             if t.texture.is_none() {
-                let b = if t.ids.len() == 1 { figcraft_render::export_bounds(&ds.doc, t.ids[0]) } else { ds.doc.bounds_of(&t.ids) };
+                let reduced;
+                let doc = if t.include {
+                    &ds.doc
+                } else {
+                    reduced = figcraft_engine::cmd::edit::personal::without_strokes(&ds.doc, &t.ids);
+                    &reduced
+                };
+                let b = if t.ids.len() == 1 { figcraft_render::export_bounds(doc, t.ids[0]) } else { doc.bounds_of(&t.ids) };
                 if let Some(b) = b
-                    && let Some(pix) = figcraft_render::render_area(&ds.doc, &t.ids, b, (580. / b.width().max(b.height()).max(1.)).min(8.))
+                    && let Some(pix) = figcraft_render::render_area(doc, &t.ids, b, (580. / b.width().max(b.height()).max(1.)).min(8.))
                 {
                     let image =
                         egui::ColorImage::from_rgba_unmultiplied([pix.width() as usize, pix.height() as usize], &figcraft_render::to_rgba8(&pix));
@@ -130,10 +150,11 @@ pub(crate) fn show(app: &mut FigApp, ctx: &Context) {
                 }
             }
             if let Some(tex) = &t.texture {
-                preview(ui, &mut t.p, tex);
+                preview(ui, &mut t.p, tex, t.zoom);
             }
             ui.horizontal(|ui| {
                 if ui.button(lang("重置", "Reset")).clicked() {
+                    t.zoom = 1.;
                     t.p = Params { mode: t.p.mode, ..Default::default() };
                 }
                 let key = egui::Id::unique("transform-clipboard");
@@ -147,7 +168,16 @@ pub(crate) fn show(app: &mut FigApp, ctx: &Context) {
                     t.p = p;
                 }
             });
-            ui.checkbox(&mut t.copy, lang("创建副本", "Create copy"));
+            ui.horizontal(|ui| {
+                if ui.checkbox(&mut t.include, lang("包含描边", "Include strokes")).changed() {
+                    t.texture = None;
+                    if !t.include {
+                        t.copy = true;
+                    }
+                }
+                ui.checkbox(&mut t.copy, lang("创建副本", "Create copy"));
+                ui.add(egui::Slider::new(&mut t.zoom, 0.4..=1.1).show_value(false).text(lang("预览", "Preview")));
+            });
             let valid = t.p.mode == 0 || t.ids.len() == 1;
             if !valid {
                 ui.label(lang("此模式请选一个图层或组", "Select a single layer or group"));
@@ -162,7 +192,10 @@ pub(crate) fn show(app: &mut FigApp, ctx: &Context) {
         let result = if t.fill {
             app.run("text.fillRows", json!({"ids":t.ids,"rows":lines(&t.rows)}))
         } else {
-            app.run("object.deform", json!({"ids":t.ids,"mode":MODES[t.p.mode],"x":t.p.x,"y":t.p.y,"copy":t.copy,"grid":t.p.grid}))
+            app.run(
+                "object.deform",
+                json!({"ids":t.ids,"mode":MODES[t.p.mode],"x":t.p.x,"y":t.p.y,"copy":t.copy,"includeStroke":t.include,"grid":t.p.grid}),
+            )
         };
         if result.is_some() {
             return;
@@ -172,7 +205,7 @@ pub(crate) fn show(app: &mut FigApp, ctx: &Context) {
         app.ui.personal = Some(t)
     }
 }
-fn preview(ui: &mut egui::Ui, p: &mut Params, tex: &egui::TextureHandle) {
+fn preview(ui: &mut egui::Ui, p: &mut Params, tex: &egui::TextureHandle, zoom: f32) {
     let (r, _) = ui.allocate_exact_size(vec2(358., 236.), Sense::hover());
     let paint = ui.painter_at(r);
     paint.rect_filled(r, 6., Color32::from_gray(194));
@@ -183,7 +216,7 @@ fn preview(ui: &mut egui::Ui, p: &mut Params, tex: &egui::TextureHandle) {
         let b = a.transform_rect_bbox(figcraft_geom::Rect::new(0., 0., size.x as f64, size.y as f64));
         dim = vec2(b.width() as f32, b.height() as f32);
     }
-    let scaled = size * (276. / dim.x).min(166. / dim.y);
+    let scaled = size * zoom * (276. / dim.x).min(166. / dim.y);
     let origin = r.center() - scaled * 0.5;
     let point = |[x, y]: [f64; 2]| origin + vec2(x as f32 * scaled.x, y as f32 * scaled.y);
     let n = 24;
@@ -218,7 +251,7 @@ fn preview(ui: &mut egui::Ui, p: &mut Params, tex: &egui::TextureHandle) {
             for m in [if i < 2 { k + step } else { k }, if j < 2 { k + step * 3 } else { k }] {
                 paint.line_segment([q, point(p.grid[m])], (1., color));
             }
-            let resp = ui.interact(egui::Rect::from_center_size(q, vec2(18., 18.)), ui.id().with(k), Sense::drag());
+            let resp = ui.interact(egui::Rect::from_center_size(q, vec2(18., 18.)), ui.scope_id().with(k), Sense::drag());
             if resp.dragged()
                 && let Some(at) = resp.interact_pointer_pos()
             {
