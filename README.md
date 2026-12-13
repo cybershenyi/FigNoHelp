@@ -1,4 +1,4 @@
-# Fig不求人 · FigNoHelp
+# <img src="assets/app-icon/figcraft-256.png" width="48" height="48" align="absmiddle" alt="Fig不求人大鹅图标"> Fig不求人 · FigNoHelp
 
 这是我做的「不求人系列」（NoHelp）里的设计工具。我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉了个分支，按自己的习惯改了改。0.20.1 是我做的第一个正式版。
 
