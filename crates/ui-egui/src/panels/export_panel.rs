@@ -70,12 +70,48 @@ fn apply_svg(e: &mut ExportSetting, prefs: Option<[bool; 4]>) {
     }
 }
 
+fn pdf_name(name: &str, peers: &[&str]) -> String {
+    fn stem(s:&str)->&str{
+        let s=s.trim();
+        s.get(..s.len().saturating_sub(4)).filter(|_| s.to_ascii_lowercase().ends_with(".pdf")).unwrap_or(s).trim_end()
+    }
+    let s=stem(name);
+    let prefix=s.trim_end_matches(|c:char| c.is_ascii_digit());
+    let suffix=&s[prefix.len()..];
+    let base=prefix.trim_end_matches([' ', '·', '.', '-', '_', '–', '—', '　']);
+    let series=peers.iter().any(|v|{
+        let other=stem(v);
+        other.strip_prefix(prefix).is_some_and(|t| t!=suffix && t.len()<=3 && t.parse::<u16>().is_ok())
+    });
+    let mut parts = base.rsplit(['-', '_', '.']);
+    let year = |s: &str| s.chars().rev().take_while(char::is_ascii_digit).count() == 4;
+    let date_part = parts.next().is_some_and(|part| year(part) ||
+        (matches!(part.parse::<u8>(), Ok(1..=12)) && parts.next().is_some_and(year)));
+    let clean=if !suffix.is_empty() && suffix.len()<=3 && !base.is_empty() && !date_part &&
+        (base!=prefix || (series && !base.chars().last().is_some_and(|c|c.is_ascii_digit()))) {base} else {s};
+    let safe=figcraft_engine::cmd::file::safe_file_name(clean);
+    let safe=safe.trim_matches([' ','.']);
+    format!("{}.pdf",if safe.is_empty() {"Frames"} else {safe})
+}
+
+#[test]
+fn personal_pdf_names(){
+    assert_eq!(pdf_name("设计 · 01",&[]),"设计.pdf");
+    assert_eq!(pdf_name("方案_002.PDF",&[]),"方案.pdf");
+    assert_eq!(pdf_name("作品01",&["作品02"]),"作品.pdf");
+    assert_eq!(pdf_name("报告2026",&[]),"报告2026.pdf");
+    assert_eq!(pdf_name("2026-12-13",&[]),"2026-12-13.pdf");
+}
+
 fn merged_pdf(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
     if sel.is_empty() || !sel.iter().all(|id| doc.node(*id).is_some_and(|n| n.visible && matches!(n.kind, NodeKind::Frame))) {
         return;
     }
     let cn = crate::i18n::current_code().starts_with("zh");
     let title = if cn { "合并导出 PDF" } else { "Merge to PDF" };
+    ui.add_space(12.);
+    ui.separator();
+    ui.strong(title);
     let key = ui.scope_id().with(("editable_pdf", app.session.ds().ok().map(|d| d.uid)));
     let mut order = ui.data(|d| d.get_temp::<Vec<NodeId>>(key)).unwrap_or_default();
     if order.len() != sel.len() || order.iter().any(|i| !sel.contains(i)) {
@@ -112,18 +148,25 @@ fn merged_pdf(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
         });
     }
     ui.data_mut(|d| d.insert_temp(key, order.clone()));
-    let mut compact = ui.data(|d| d.get_temp::<bool>(key.with("compact"))).unwrap_or(false);
-    if ui.checkbox(&mut compact, if cn { "压缩照片（JPEG，有损）" } else { "Compress photos (lossy JPEG)" }).changed() {
+    let mut compact = ui.data(|d| d.get_temp::<bool>(key.with("compact"))).unwrap_or(true);
+    let mut omit = ui.data(|d| d.get_temp::<bool>(key.with("omit"))).unwrap_or(true);
+    if ui.checkbox(&mut compact, if cn {"优化 PDF 体积（推荐）"} else {"Optimize PDF size (recommended)"})
+    .on_hover_text(if cn {"使用高质量 JPEG 压缩图片，减小文件体积，不影响文字和矢量图形的清晰度。"}else{"Lossy high-quality JPEG compression for images. Text and vector graphics remain sharp."}).changed(){
         ui.data_mut(|d| d.insert_temp(key.with("compact"), compact));
     }
+    if ui.checkbox(&mut omit, if cn {"不包含文档元数据"} else {"Omit document metadata"}).changed(){
+        ui.data_mut(|d| d.insert_temp(key.with("omit"),omit));
+    }
     if wide_button(ui, title) {
-        let mut params = json!({"ids":order,"compact":compact});
+        let names:Vec<_>=sel.iter().filter_map(|id|doc.node(*id).map(|n|n.name.as_str())).collect();
+        let filename=pdf_name(names.first().copied().unwrap_or("Frames"),&names);
+        let mut params = json!({"ids":order,"compact":compact,"omitMetadata":omit});
         if app.services.downloads() {
             if let Some(data) = app.run("file.exportFramesPdf", params) {
-                app.download("Frames.pdf", &data);
+                app.download(&filename, &data);
             }
         } else {
-            app.pick_export(title, "Frames.pdf", &["pdf"], move |app, path| {
+            app.pick_export(title, &filename, &["pdf"], move |app, path| {
                 params["path"] = json!(path.to_string_lossy());
                 if app.run("file.exportFramesPdf", params).is_some() {
                     app.toast(trf("Exported {name}", &[("name", &path.to_string_lossy())]));
@@ -160,8 +203,7 @@ pub fn section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &[NodeId
             preview_idx = i;
         }
     }
-    merged_pdf(app, ui, doc, sel);
-    let Some(first) = first else { return };
+    let Some(first) = first else { merged_pdf(app,ui,doc,sel);return };
     preview(app, ui, doc, first, &list, &mut preview_idx);
     ui.data_mut(|d| d.insert_temp(preview_idx_id, preview_idx));
     let label = match (layers.len(), name) {
@@ -171,6 +213,7 @@ pub fn section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &[NodeId
     if wide_button(ui, &label) {
         export_layers(app, sel, false);
     }
+    merged_pdf(app,ui,doc,sel);
 }
 
 /// One export setting: size (typed or picked; images only, SVG and PDF are vector), suffix,

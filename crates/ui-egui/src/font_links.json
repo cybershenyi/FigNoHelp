@@ -1,0 +1,355 @@
+[
+ [
+  [
+   "小米",
+   "Xiaomi",
+   "米",
+   "猴",
+   "MIUI",
+   "澎湃",
+   "雷军",
+   "小米兰亭",
+   "雷子",
+   "Are you OK",
+   "小爱同学",
+   "小爱",
+   "红米",
+   "Redmi"
+  ],
+  [
+   "MiSans"
+  ]
+ ],
+ [
+  [
+   "华为",
+   "Huawei",
+   "鸿蒙",
+   "HarmonyOS",
+   "加油 China",
+   "加油",
+   "China",
+   "加油华为"
+  ],
+  [
+   "HarmonyOS Sans"
+  ]
+ ],
+ [
+  [
+   "vivo",
+   "蓝厂",
+   "iQOO",
+   "田曦薇",
+   "OriginOS"
+  ],
+  [
+   "vivo Sans"
+  ]
+ ],
+ [
+  [
+   "OPPO",
+   "绿厂",
+   "黑厂",
+   "真我",
+   "一加",
+   "OnePlus",
+   "realme",
+   "ColorOS"
+  ],
+  [
+   "OPPO Sans"
+  ]
+ ],
+ [
+  [
+   "苹果",
+   "apple",
+   "果",
+   "果子",
+   "苹",
+   "平方",
+   "旧金山",
+   "库克",
+   "tim",
+   "iPhone",
+   "iOS",
+   "iPad",
+   "mac",
+   "苹方",
+   "sf",
+   "pf",
+   "苹方SC",
+   "PingFang SC",
+   "SF Pro Text",
+   "SF Pro Display",
+   "mod的苹方+text",
+   "mod的苹方+display"
+  ],
+  [
+   "mod的苹方+text",
+   "mod的苹方+display",
+   "PingFang SC",
+   "SF Pro Text",
+   "SF Pro Display"
+  ]
+ ],
+ [
+  [
+   "金额",
+   "钱",
+   "money",
+   "金",
+   "钞票",
+   "张小龙",
+   "腾讯",
+   "阿里",
+   "支付",
+   "宝"
+  ],
+  [
+   "WeChat Sans Std",
+   "AlibabaSans102 V2 Num_Alipay"
+  ]
+ ],
+ [
+  [
+   "支付宝",
+   "Alipay"
+  ],
+  [
+   "AlibabaSans102 V2 Num_Alipay",
+   "AlipayNumber"
+  ]
+ ],
+ [
+  [
+   "微信",
+   "微信支付",
+   "WeChat",
+   "Weixin"
+  ],
+  [
+   "WeChat Sans Std",
+   "WeChat Sans SS",
+   "WeChatNumber-151125"
+  ]
+ ],
+ [
+  [
+   "美团",
+   "Meituan"
+  ],
+  [
+   "MT New Digital Display",
+   "Meituan Digital Type",
+   "MTfin2.0",
+   "MTfin3.0",
+   "Meituan Type"
+  ]
+ ],
+ [
+  [
+   "京东",
+   "JD",
+   "Jingdong",
+   "狗东",
+   "刘强东",
+   "某东"
+  ],
+  [
+   "京东正黑 V2.3",
+   "JDZhengHei V2.0",
+   "JDZhengHT",
+   "新京东金融数字体",
+   "京东金融数字体"
+  ]
+ ],
+ [
+  [
+   "抖音",
+   "Douyin"
+  ],
+  [
+   "Douyin Sans",
+   "Douyin Number",
+   "Douyin Number ABC",
+   "Byte Number"
+  ]
+ ],
+ [
+  [
+   "拼多多",
+   "PDD",
+   "Pinduoduo"
+  ],
+  [
+   "PDD Sans Std06"
+  ]
+ ],
+ [
+  [
+   "Keep"
+  ],
+  [
+   "KeepSans",
+   "KeepDisplay",
+   "Keep 2.0"
+  ]
+ ],
+ [
+  [
+   "云闪付",
+   "UnionPay"
+  ],
+  [
+   "Unionpay number"
+  ]
+ ],
+ [
+  [
+   "去哪儿",
+   "去哪儿旅行",
+   "Qunar"
+  ],
+  [
+   "QDesign Number",
+   "CtripNumber bold",
+   "20TH bold",
+   "20TH regular"
+  ]
+ ],
+ [
+  [
+   "携程",
+   "携程旅行",
+   "Ctrip",
+   "Trip.com"
+  ],
+  [
+   "Trip Number",
+   "Trip Number TF",
+   "20TH bold",
+   "20TH regular"
+  ]
+ ],
+ [
+  [
+   "同花顺",
+   "THS"
+  ],
+  [
+   "THS JinRongTi",
+   "THS Money font"
+  ]
+ ],
+ [
+  [
+   "Uber",
+   "优步"
+  ],
+  [
+   "Uber Move",
+   "Uber Move Text",
+   "Uber Move Mono"
+  ]
+ ],
+ [
+  [
+   "飞猪",
+   "Fliggy"
+  ],
+  [
+   "Fliggy Sans 102",
+   "Alibaba Sans 102",
+   "Alibaba Sans 102 v1 TaoBao"
+  ]
+ ],
+ [
+  [
+   "淘宝",
+   "Taobao",
+   "某宝"
+  ],
+  [
+   "Alibaba Sans 102 v1 TaoBao",
+   "ALIBABA Font",
+   "AlipayNumber"
+  ]
+ ],
+ [
+  [
+   "高德",
+   "高德地图",
+   "Amap"
+  ],
+  [
+   "AmapNumber",
+   "Alibaba Sans 102",
+   "AlipayNumber"
+  ]
+ ],
+ [
+  [
+   "同程",
+   "同程旅行",
+   "同城旅行",
+   "Tongcheng"
+  ],
+  [
+   "TongChengCurrency"
+  ]
+ ],
+ [
+  [
+   "今日水印相机",
+   "今日水印",
+   "Xhey"
+  ],
+  [
+   "Alimama ShuHeiTi",
+   "BebasDaka",
+   "DIN Alternate-Elvis",
+   "HYQiHeiX2"
+  ]
+ ],
+ [
+  [
+   "马克水印相机",
+   "马克水印",
+   "Marki"
+  ],
+  [
+   "Source Han Sans CN VF",
+   "Akshar Light",
+   "Roboto Slab",
+   "Alimama ShuHeiTi"
+  ]
+ ],
+ [
+  [
+   "元道经纬相机",
+   "元道相机",
+   "元道"
+  ],
+  [
+   "FZLanTingHeiS-DB-GB",
+   "MiSans",
+   "PangMenZhengDao-3",
+   "Source Han Sans CN"
+  ]
+ ],
+ [
+  [
+   "闲鱼",
+   "Xianyu",
+   "Idlefish"
+  ],
+  [
+   "XIANYU beta",
+   "TEMAI",
+   "Alibaba PuHuiTi 2.0 95 ExtraBold"
+  ]
+ ]
+]

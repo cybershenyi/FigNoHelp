@@ -418,8 +418,8 @@ fn main() -> eframe::Result {
     // answered before any startup effect (`prepare_launch`).
     if !nightly && args.iter().any(|a| a == "--version" || a == "-V") {
         println!(
-            "FigCraft {}{}",
-            "0.20.1",
+            "FigNoHelp {}{}",
+            "0.20.2",
             option_env!("FIGCRAFT_BUILD_SHA").filter(|s| !s.is_empty()).map(|s| format!(" ({s})")).unwrap_or_default()
         );
         return Ok(());
@@ -498,6 +498,7 @@ fn main() -> eframe::Result {
     let first_run = svc.prefs.is_none() && args.join.is_none();
     // Initialise the interface language before opening files, as startup can now show an import
     // report or retry prompt just like File > Open.
+    figcraft_ui_egui::channel::set_system_brand(figcraft_ui_egui::Services::system_language(&svc).as_deref());
     figcraft_ui_egui::i18n::set(&session.prefs.language, figcraft_ui_egui::Services::system_language(&svc).as_deref());
     let mut fig = FigApp::new(session, Box::new(svc));
     open_startup_files(&mut fig, &args.files);

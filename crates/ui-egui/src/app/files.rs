@@ -185,6 +185,8 @@ impl FigApp {
         let mut exts: Vec<&str> =
             exts.iter().chain(figcraft_format::raw::openable_extensions()).chain(&figcraft_format::video::EXTENSIONS).copied().collect();
         if !place {
+            #[cfg(target_os = "macos")]
+            exts.push("pdf");
             if self.session.doc().is_ok_and(figcraft_engine::board::is_board) {
                 exts.push("csv");
             }

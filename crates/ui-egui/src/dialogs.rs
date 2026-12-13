@@ -45,7 +45,7 @@ pub mod updates_ui;
 pub mod variables_panel;
 pub mod version_compare;
 
-pub const VERSION: &str = "0.20.1";
+pub const VERSION: &str = "0.20.2";
 
 /// Where a report goes.
 const ISSUES: &str = "https://github.com/storytold/figcraft/issues";
@@ -263,7 +263,12 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     let t = Tokens::get(ctx);
     if app.ui.about {
         let mut open = true;
-        window(tr("About FigCraft"), ctx).open(&mut open).show(ctx, |ui| {
+        let title = match crate::channel::name() {
+            "Fig不求人" => "关于 Fig不求人",
+            "FigNoHelp" => "About FigNoHelp",
+            _ => tr("About FigCraft"),
+        };
+        window(title, ctx).open(&mut open).show(ctx, |ui| {
             ui.set_width(ABOUT_WIDTH);
             tab_strip(ui, &t, &AboutTab::ALL, AboutTab::label, &mut app.ui.about_tab);
             ui.add_space(12.0);
@@ -375,6 +380,8 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
                 ui.add_space(8.0);
                 #[cfg(not(target_arch = "wasm32"))]
                 crate::design_paste::preferences(app, ui);
+                crate::font_links::settings(ui,&mut app.session.prefs.font_links);
+                ui.checkbox(&mut app.session.prefs.pdf_fit_a4,"导入 PDF 时等比适配竖版 A4（默认保留原纸张）");
                 interface_size(app, ui, prefs.ui_scale);
                 ui.add_space(8.0);
                 crate::board_bar::grid_settings(app, ui);

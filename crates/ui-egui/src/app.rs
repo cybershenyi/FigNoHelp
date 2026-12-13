@@ -348,6 +348,7 @@ impl FigApp {
             icons::gallery(&ctx);
         }
         theme::set_doc_profile(&ctx, self.session.doc().map_or(figcraft_color::ColorProfile::Srgb, |d| d.color_profile));
+        crate::font_links::sync(&ctx,&self.session.prefs.font_links);
         widgets::set_nudge(&ctx, self.session.prefs.nudge_small, self.session.prefs.nudge_big);
         widgets::field_wheel::set_on(&ctx, self.session.prefs.wheel_steps_fields);
         self.sync_dev_mode();

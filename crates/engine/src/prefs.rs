@@ -45,6 +45,9 @@ pub struct Prefs {
     /// other way round). Trackpads are unchanged.
     pub scroll_wheel_zoom: bool,
     /// Last explicit SVG choices in the local export panel, independent of file contents.
+    pub font_links: Vec<(String,String)>,
+    pub pdf_fit_a4: bool,
+    pub report_pos: Option<[f32;2]>,
     pub svg_choices: Option<[bool;4]>,
     /// Wheel zoom goes the other way: Cmd/Ctrl+wheel (and a plain mouse wheel with Scroll wheel
     /// zoom on) zooms out where it would zoom in. A trackpad pinch is unchanged.
@@ -278,6 +281,7 @@ impl Default for Prefs {
             show_dimensions: true,
             live_drag: true,
             scroll_wheel_zoom: false,
+            font_links:vec![], pdf_fit_a4:false, report_pos:None,
             svg_choices: None,
             invert_zoom: false,
             wheel_steps_fields: false,

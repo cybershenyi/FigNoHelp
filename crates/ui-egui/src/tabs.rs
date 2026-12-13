@@ -664,7 +664,8 @@ fn preferred_width(app: &FigApp, i: usize) -> f32 {
     let d = &app.session.docs[i];
     let mark_w = if live_mark(app, d.uid).is_some() || live_lost(app, d.uid) { LIVE_MARK_WIDTH } else { 0.0 };
     let dot_w = if d.is_dirty() && mark_w > 0.0 { 12.0 } else { 0.0 };
-    (regular(12.0).size * 0.6 * d.doc.name.chars().count() as f32 + 64.0 + mark_w + dot_w).clamp(120.0, 220.0)
+    let title = d.doc.name.chars().map(|c| if c.is_ascii() { 7.6 } else { 13.0 }).sum::<f32>();
+    (title + 88.0 + mark_w + dot_w).clamp(184.0, 350.0)
 }
 
 /// A tab's accessible name: `name`, its main file when a branch, and in a live session whether

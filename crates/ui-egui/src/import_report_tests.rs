@@ -294,3 +294,47 @@ fn an_export_that_left_something_out_lists_it_in_an_export_report() {
     assert!(texts.iter().any(|t| t.starts_with("Text style links of layers whose font, size")), "{texts:?}");
     assert!(!texts.iter().any(|t| t == "Import report" || t == "Opened as a new document"), "{texts:?}");
 }
+
+#[test]
+fn pdf_mark_survives_report_close_without_creating_a_design_layer() {
+    let mut u = crate::layers_drag_tests::Ui::new(Session::new());
+    let page = u.app.session.page().unwrap();
+    let id = u.app.session.doc_mut().unwrap().create(page, figcraft_doc::NodeKind::Frame, "Sheet", 0., 0., 200., 300.).unwrap();
+    let count = u.app.session.doc().unwrap().nodes().count();
+    let note = "Font substituted";
+    crate::import_report::capture(
+        &mut u.app,
+        "file.import",
+        &json!({"name":"test.pdf"}),
+        &json!({"pages":1,"warnings":[note],"pdfLocations":[[note,id.0,30,30,80,42]]}),
+    );
+    for _ in 0..3 {
+        u.frame(vec![]);
+    }
+    assert!(u.app.session.prefs.report_pos.is_some());
+    u.app.ui.import_report = None;
+    for theme in ["light", "dark"] {
+        u.app.session.prefs.theme = theme.into();
+        u.frame(vec![]);
+        for label in ["隐藏黄色标记", "显示黄色标记"] {
+            let out = u.frame_output(vec![]);
+            let button = out
+                .shapes
+                .iter()
+                .find_map(|c| match &c.shape {
+                    egui::Shape::Text(t) if t.galley.text().contains(label) => Some(t.pos + t.galley.size() * 0.5),
+                    _ => None,
+                })
+                .expect("the import review button");
+            let offset = button - u.app.canvas.rect.min;
+            assert!(offset.x > 0. && offset.x < 110. && offset.y > 0. && offset.y < 35., "{offset:?}");
+            u.frame(vec![egui::Event::PointerMoved(button)]);
+            u.button(button, true);
+            u.button(button, false);
+            u.frame(vec![egui::Event::PointerGone]);
+        }
+    }
+    let labels = shown_texts(u.frame_output(vec![]).shapes);
+    assert!(labels.iter().any(|v| v.contains("隐藏黄色标记")), "{labels:?}");
+    assert_eq!(u.app.session.doc().unwrap().nodes().count(), count);
+}

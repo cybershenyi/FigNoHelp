@@ -33,8 +33,14 @@ pub fn is_nightly() -> bool {
 
 /// The app's name: the window title, About and the launcher's dialog say "FigCraft Nightly" for
 /// the Nightly build, so a window is never mistaken for the stable app's.
+pub fn set_system_brand(language: Option<&str>) {
+    let chinese = language.is_some_and(|s| s.to_ascii_lowercase().starts_with("zh"));
+    let _ = BRAND.set(if chinese { "Fig不求人" } else { "FigNoHelp" });
+}
+static BRAND: OnceLock<&'static str> = OnceLock::new();
+
 pub fn name() -> &'static str {
-    if is_nightly() { "FigCraft Nightly" } else { "FigCraft" }
+    if is_nightly() { "FigCraft Nightly" } else { BRAND.get().copied().unwrap_or("FigCraft") }
 }
 
 /// The commit this Nightly was built from, for its About window and a bug report.

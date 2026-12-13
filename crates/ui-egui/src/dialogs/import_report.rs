@@ -157,8 +157,87 @@ fn sentence(text: &str) -> String {
 /// system's open event); commands from the control channel, MCP or scripts never call this.
 pub fn capture(app: &mut FigApp, command: &str, params: &Value, result: &Value) {
     if let Some(report) = Report::from_result(command, params, result) {
+        if let Some(items) = result["pdfLocations"].as_array() {
+            let mut review = Review { uid: app.session.ds().map_or(0, |d| d.uid), visible: true, ..Default::default() };
+            for item in items.iter().take(MAX_NOTES) {
+                if let Ok((note, id, x, y, r, b)) = serde_json::from_value::<(String, u64, f64, f64, f64, f64)>(item.clone()) {
+                    review.items.insert(note, (figcraft_doc::NodeId(id), figcraft_geom::Rect::new(x, y, r, b)));
+                }
+            }
+            app.ui.pdf_review = review;
+        }
         keep(app, report);
     }
+}
+
+#[derive(Default)]
+pub(crate) struct Review {
+    uid: u64,
+    items: std::collections::BTreeMap<String, (figcraft_doc::NodeId, figcraft_geom::Rect)>,
+    visible: bool,
+    focus: Option<String>,
+}
+fn location(app: &FigApp, key: &str) -> Option<figcraft_geom::Rect> {
+    let review = &app.ui.pdf_review;
+    let d = app.session.ds().ok()?;
+    let (id, r) = review.items.get(key)?;
+    if d.uid != review.uid || d.doc.page_of(*id) != Some(d.page) {
+        return None;
+    }
+    Some(d.doc.world_transform(*id).transform_rect_bbox(*r))
+}
+fn highlights(app: &mut FigApp, ctx: &egui::Context) {
+    let review = &app.ui.pdf_review;
+    if review.items.is_empty() {
+        return;
+    }
+    if !app.session.docs.iter().any(|d| d.uid == review.uid) {
+        app.ui.pdf_review = Review::default();
+        return;
+    }
+    if !app.session.ds().is_ok_and(|d| d.uid == review.uid) {
+        return;
+    }
+    let canvas = app.canvas.rect;
+    if !canvas.is_positive() {
+        return;
+    }
+    if review.visible {
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("pdf_warning_overlay"))).with_clip_rect(canvas);
+        for key in review.items.keys() {
+            if let Some(r) = location(app, key) {
+                let rect = egui::Rect::from_two_pos(app.to_screen(r.x0, r.y0), app.to_screen(r.x1, r.y1)).expand(3.);
+                if !canvas.intersects(rect) {
+                    continue;
+                }
+                let active = review.focus.as_ref() == Some(key);
+                painter.rect_filled(rect, 2, egui::Color32::from_rgba_unmultiplied(255, 220, 0, if active { 110 } else { 65 }));
+                painter.rect_stroke(
+                    rect,
+                    2,
+                    egui::Stroke::new(if active { 2.5 } else { 1. }, egui::Color32::from_rgb(255, 184, 0)),
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
+    }
+    egui::Area::new(egui::Id::unique("pdf_review_toggle")).fixed_pos(canvas.min + egui::vec2(6., 6.)).show(ctx, |ui| {
+        ui.horizontal(|ui| {
+            let active = app.ui.pdf_review.visible;
+            let label = if active { "隐藏黄色标记" } else { "显示黄色标记" };
+            let (fg, bg, edge) = if active {
+                (egui::Color32::BLACK, egui::Color32::from_rgb(255, 216, 63), egui::Color32::from_rgb(151, 106, 0))
+            } else {
+                (ui.visuals().text_color(), ui.visuals().panel_fill, ui.visuals().text_color())
+            };
+            if ui.add(egui::Button::new(egui::RichText::new(label).color(fg)).fill(bg).stroke(egui::Stroke::new(1., edge))).clicked() {
+                app.ui.pdf_review.visible ^= true
+            }
+            if ui.small_button("×").on_hover_text("清除此批标记").clicked() {
+                app.ui.pdf_review = Review::default();
+            }
+        });
+    });
 }
 
 /// Show what an export the user asked for, written as the file `name`, left out (`result`'s
@@ -175,6 +254,7 @@ fn keep(app: &mut FigApp, mut report: Report) {
 }
 
 pub fn show(app: &mut FigApp, ctx: &egui::Context) {
+    highlights(app, ctx);
     // The report goes with its document.
     if app.ui.import_report.as_ref().is_some_and(|r| !app.session.docs.iter().any(|d| d.uid == r.uid)) {
         app.ui.import_report = None;
@@ -184,8 +264,12 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
     let mut open = true;
     let mut close_clicked = false;
     let title = if report.exported { tr("Export report") } else { tr("Import report") };
-    crate::dialogs::window(title, ctx).open(&mut open).show(ctx, |ui| {
-        ui.set_width(420.0);
+    let mut jump = None;
+    let screen = ctx.content_rect();
+    let width = (screen.width() - 70.).clamp(140., 400.);
+    let origin = app.session.prefs.report_pos.map(egui::Pos2::from).unwrap_or(egui::pos2(screen.right() - width - 50., screen.top() + 72.));
+    let window=crate::dialogs::floating(title,ctx).default_pos(origin).constrain_to(screen).open(&mut open).show(ctx, |ui| {
+        ui.set_width(width);
         ui.label(RichText::new(&report.name).strong());
         ui.label(if report.exported {
             tr("Exported as a copy; this document is unchanged")
@@ -222,8 +306,10 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
             );
             ui.add_space(4.0);
             egui::ScrollArea::vertical().id_salt("import_report_notes").max_height(260.0).show(ui, |ui| {
-                for note in &report.shown {
-                    ui.label(note);
+                for (note,raw) in report.shown.iter().zip(&report.notes) {
+                    if report.uid==app.ui.pdf_review.uid && location(app,raw).is_some(){
+                        if ui.link(note).on_hover_text("在画板中定位").clicked(){jump=Some(raw.clone());}
+                    }else{ui.label(note);}
                     ui.add_space(4.0);
                 }
             });
@@ -235,6 +321,27 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
         ui.add_space(12.0);
         close_clicked = crate::widgets::button(ui, tr("Close"), true, true).clicked();
     });
+    if let Some(w) = window {
+        let rect = w.response.rect;
+        app.session.prefs.report_pos = Some([rect.left(), rect.top()]);
+        if let Some(key) = jump
+            && let Some(r) = location(app, &key)
+            && let Ok(ds) = app.session.ds_mut()
+        {
+            ds.view.fit(r.inflate(100., 70.), 2.);
+            let canvas = app.canvas.rect;
+            if rect.intersects(canvas) {
+                let offset = if rect.center().x > canvas.center().x {
+                    (canvas.right() - rect.left()).min(canvas.width() * 0.55)
+                } else {
+                    -(rect.right() - canvas.left()).min(canvas.width() * 0.55)
+                };
+                ds.view.cx += f64::from(offset) * 0.5 / ds.view.zoom;
+            }
+            app.ui.pdf_review.focus = Some(key);
+            app.ui.pdf_review.visible = true;
+        }
+    }
     if !open || close_clicked {
         app.ui.import_report = None;
     }

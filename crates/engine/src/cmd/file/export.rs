@@ -531,7 +531,7 @@ pub(super) fn export_frames_pdf(s: &mut Session, p: &Value) -> Result<Value> {
         {
             return Err(bad("file.exportFramesPdf", "Select visible frames on one page"));
         }
-        let data = figcraft_pdf::editable_frames(&doc.for_export().in_srgb(), &ids, p["compact"].as_bool().unwrap_or(false))
+        let data = figcraft_pdf::editable_frames(&doc.for_export().in_srgb(), &ids, p["compact"].as_bool().unwrap_or(false), p["omitMetadata"].as_bool().unwrap_or(false))
             .map_err(|e| EngineError::Other(e.to_string()))?;
         (data, ids.len())
     } else {

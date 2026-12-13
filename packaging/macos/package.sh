@@ -42,6 +42,7 @@ IDENTITY="${MACOS_SIGN_IDENTITY:--}"
 SHORT_VERSION="${VERSION%%-*}"
 WORK="$CARGO_TARGET_DIR/macos-package"
 APP="$WORK/FigCraft.app"
+if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then APP="$WORK/FigNoHelp.app"; fi
 DMG="$DIST/figcraft-$VERSION-macos-$ARCH.dmg"
 CLI_ZIP="$DIST/figcraft-cli-$VERSION-macos-$ARCH.zip"
 
@@ -114,6 +115,9 @@ for s in 16 32 128 256 512; do
   cp "$ICONS/figcraft-$s.png" "$ICONSET/icon_${s}x${s}.png"
   cp "$ICONS/figcraft-$((s * 2)).png" "$ICONSET/icon_${s}x${s}@2x.png"
 done
+if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then
+  swift "$HERE/dock-icon.swift" "$ICONS/figcraft-1024.png" "$ICONSET"
+fi
 iconutil -c icns -o "$WORK/FigCraft.icns" "$ICONSET"
 
 # ---- FigCraft.app ------------------------------------------------------------------------------
@@ -138,6 +142,21 @@ fi
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" \
   -e "s/@BUILD_SHA@/${FIGCRAFT_BUILD_SHA:-unknown}/g" \
   "$HERE/Info.plist.in" >"$APP/Contents/Info.plist"
+EXECUTABLE="FigCraft"
+if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then
+  EXECUTABLE="FigNoHelp"
+  mv "$APP/Contents/MacOS/FigCraft" "$APP/Contents/MacOS/$EXECUTABLE"
+  for key in CFBundleDisplayName CFBundleName CFBundleExecutable; do
+    plutil -replace "$key" -string "$EXECUTABLE" "$APP/Contents/Info.plist"
+  done
+  for lang in en zh-Hans zh-Hant; do
+    label="FigNoHelp"
+    if [[ "$lang" != en ]]; then label="Fig不求人"; fi
+    loc="$APP/Contents/Resources/$lang.lproj"
+    mkdir -p "$loc"
+    printf '"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' "$label" "$label" > "$loc/InfoPlist.strings"
+  done
+fi
 plutil -lint "$APP/Contents/Info.plist"
 printf 'APPL????' >"$APP/Contents/PkgInfo"
 
@@ -146,7 +165,7 @@ printf 'APPL????' >"$APP/Contents/PkgInfo"
 if [[ "$HAS_CLI" = 1 ]]; then
   sign --options runtime --identifier ai.storyteller.figcraft-cli "$APP/Contents/MacOS/figcraft-cli"
 fi
-sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/FigCraft"
+sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/$EXECUTABLE"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
 
@@ -156,6 +175,13 @@ if [[ "$NOTARIZE" = 1 ]]; then
   retry xcrun stapler staple "$APP"
   retry xcrun stapler validate "$APP"
   spctl --assess --type execute -vvv "$APP"
+fi
+
+if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then
+  "$APP/Contents/MacOS/$EXECUTABLE" --version | grep -F "$VERSION"
+  "$APP/Contents/MacOS/figcraft-cli" --version | grep -F "$VERSION"
+  ditto -c -k --keepParent "$APP" "$DIST/FigNoHelp-macOS-arm64.zip"
+  exit 0
 fi
 
 # ---- DMG ---------------------------------------------------------------------------------------

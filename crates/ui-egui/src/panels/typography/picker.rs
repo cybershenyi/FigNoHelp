@@ -254,8 +254,9 @@ fn picker(
                     Filter::Installed => Some(figcraft_text::installed_families()),
                     Filter::ToDownload => Some(Vec::new()),
                 };
+                let linked = crate::font_links::lookup(ui.ctx(), &ql);
                 let matches: Vec<String> =
-                    listed.as_deref().unwrap_or(&all).iter().filter(|f| ql.is_empty() || f.to_lowercase().contains(&ql)).cloned().collect();
+                    listed.as_deref().unwrap_or(&all).iter().filter(|f| ql.is_empty() || f.to_lowercase().contains(&ql) || linked.contains(&crate::font_links::key(f))).cloned().collect();
                 let in_store = match filter {
                     Filter::All if store && !ql.is_empty() => downloadable(ui, &ql, all.len()),
                     Filter::ToDownload => downloadable(ui, &ql, all.len()),

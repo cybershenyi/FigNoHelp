@@ -1,0 +1,592 @@
+//! Import locally through the PDF interpreter and the existing editable SVG layer builder.
+use super::*;
+use craft_pdf::interpret::{self as pdf, Device, RectExt, TransformExt, font::Glyph, hayro_cmap::BfString};
+use figcraft_geom::{Affine, BezPath, Rect, Shape};
+use image::ImageEncoder as _;
+use std::{collections::HashMap, fmt::Write as _};
+
+fn matrix(m: Affine) -> String {
+    let [a, b, c, d, x, y] = m.as_coeffs();
+    format!("matrix({a} {b} {c} {d} {x} {y})")
+}
+fn xml(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+fn blend(b: pdf::BlendMode) -> &'static str {
+    match b {
+        pdf::BlendMode::Multiply => "multiply",
+        pdf::BlendMode::Screen => "screen",
+        pdf::BlendMode::Overlay => "overlay",
+        _ => "normal",
+    }
+}
+#[derive(Clone)]
+struct Line {
+    m: Affine,
+    size: f64,
+    attrs: String,
+    stroke: String,
+    end: f64,
+    text: String,
+}
+type Quad = [figcraft_geom::Point; 4];
+
+// Convex clips are intersections of four half-planes, also after rotation.
+fn covers(q: Quad, image: Quad) -> bool {
+    (0..4).all(|i| {
+        let a = q[i];
+        let edge = q[(i + 1) % 4] - a;
+        let sign = edge.cross(q[(i + 2) % 4] - a);
+        sign.is_finite() && sign != 0. && image.iter().all(|p| edge.cross(*p - a) * sign >= 0.)
+    })
+}
+
+fn clip_quad(path: &BezPath) -> Option<Quad> {
+    use figcraft_geom::kurbo::PathEl::{ClosePath, LineTo, MoveTo};
+    let [MoveTo(a), LineTo(b), LineTo(c), LineTo(d), rest @ ..] = path.elements() else { return None };
+    // Cairo can put an empty moveto after h. It adds no painted segment.
+    let rest = match rest {
+        [LineTo(end), tail @ ..] if end == a => tail,
+        other => other,
+    };
+    if !rest.iter().all(|e| matches!(e, ClosePath | MoveTo(_))) {
+        return None;
+    }
+    let q = [*a, *b, *c, *d];
+    covers(q, q).then_some(q)
+}
+
+// Transparent padding may cross a clip by a fraction of a pixel. Keep half a
+// source pixel around the visible texels for interpolation at the boundary.
+fn painted_quad(w: u32, h: u32, m: Affine, data: &[u8]) -> Option<Quad> {
+    use figcraft_geom::Point;
+    if w == 0 || h == 0 || m.determinant() == 0. {
+        return None;
+    }
+    let (mut left, mut top, mut right, mut bottom) = (w, h, 0, 0);
+    for (i, p) in data.chunks_exact(4).enumerate() {
+        if p[3] == 0 {
+            continue;
+        }
+        let x = i as u32 % w;
+        let y = i as u32 / w;
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x + 1);
+        bottom = bottom.max(y + 1);
+        if left == 0 && top == 0 && right == w && bottom == h {
+            break;
+        }
+    }
+    if right == 0 {
+        return None;
+    }
+    let x = (left as f64 - 0.5).max(0.);
+    let y = (top as f64 - 0.5).max(0.);
+    let x1 = (right as f64 + 0.5).min(w as f64);
+    let y1 = (bottom as f64 + 0.5).min(h as f64);
+    Some([Point::new(x, y), Point::new(x1, y), Point::new(x1, y1), Point::new(x, y1)].map(|p| m * p))
+}
+
+#[derive(Default)]
+struct Page {
+    body: String,
+    lines: Vec<Line>,
+    paragraphs: HashMap<String, (String, f64, f64, bool)>,
+    fonts: HashMap<u128, String>,
+    fill_lines: HashMap<(u64, u64, String), usize>,
+    substitutes: HashMap<u128, String>,
+    marks: Vec<(String, Rect)>,
+    clips: Vec<Option<(usize, usize, Option<Quad>)>>,
+    last_image: Option<(usize, usize, Quad)>,
+    groups: Vec<bool>,
+    mode: pdf::BlendMode,
+    approx: bool,
+    serial: usize,
+    ops: usize,
+    overflow: bool,
+    has_text: bool,
+}
+impl Page {
+    fn mark(&mut self, reason: String, r: Rect) {
+        if !r.is_finite() {
+            return;
+        }
+        if let Some((prev, b)) = self.marks.last_mut()
+            && *prev == reason
+            && (b.y0 - r.y0).abs() < 1.5
+            && (r.x0 - b.x1).abs() < r.height().max(4.)
+        {
+            *b = b.union(r);
+            return;
+        }
+        if self.marks.len() < 500 {
+            self.marks.push((reason, r));
+        } else {
+            self.approx = true
+        }
+    }
+    fn full(&mut self) -> bool {
+        self.ops += 1;
+        self.overflow |= self.ops > 150000 || self.body.len() > 96 * 1024 * 1024;
+        self.overflow
+    }
+    fn paint(&mut self, p: &pdf::Paint, kind: &str) -> String {
+        let pdf::Paint::Color(c) = p else {
+            self.approx = true;
+            return format!("{kind}=\"gray\"");
+        };
+        let [r, g, b, a] = c.to_rgba().to_rgba8();
+        format!(r#"{kind}='#{r:02x}{g:02x}{b:02x}' {kind}-opacity='{}' style='mix-blend-mode:{}'"#, a as f32 / 255., blend(self.mode))
+    }
+    fn flush(&mut self) {
+        self.fill_lines.clear();
+        let lines = std::mem::take(&mut self.lines);
+        let mut i = 0;
+        while i < lines.len() {
+            let first = &lines[i];
+            let [a, b, c, d, x, _] = first.m.as_coeffs();
+            let mut j = i + 1;
+            let mut step = 0.;
+            if (a - 1.).abs() < 0.01 && b.abs() + c.abs() < 0.01 && d > 0.99 {
+                while j < lines.len() {
+                    let prev = &lines[j - 1];
+                    let l = &lines[j];
+                    let [_, _, _, _, lx, ly] = l.m.as_coeffs();
+                    let dy = ly - prev.m.as_coeffs()[5];
+                    if prev.end - x < first.size * 8.
+                        || prev.text.chars().count() < 10
+                        || l.attrs != first.attrs
+                        || l.stroke != first.stroke
+                        || (lx - x).abs() > 1.
+                        || !(0.95..=1.85).contains(&(dy / first.size))
+                        || (step > 0. && (dy - step).abs() > 0.6)
+                        || l.m.as_coeffs()[..4] != first.m.as_coeffs()[..4]
+                    {
+                        break;
+                    }
+                    step = dy;
+                    j += 1;
+                }
+            }
+            let mut id = String::new();
+            if j > i + 1 {
+                let name = format!("pdfparagraph{}", self.paragraphs.len());
+                id = format!("id='{name}'");
+                let block = &lines[i..j];
+                let width = block.iter().map(|l| l.end - x).fold(0., f64::max);
+                let justified = block.len() >= 3
+                    && block[..block.len() - 1].iter().all(|l| (l.end - x - width).abs() < first.size * 0.18)
+                    && block.iter().any(|l| l.text != first.text && l.end - x > width * 0.95);
+                let content = block.iter().map(|l| l.text.trim_end()).collect::<Vec<_>>().join("\n");
+                self.paragraphs.insert(name, (content, width, step, justified));
+            }
+            let _ = write!(
+                self.body,
+                r#"<text {id} transform="{}" xml:space="preserve" font-size="{}" {}>{}</text>"#,
+                matrix(first.m),
+                first.size,
+                format_args!("{}{}", first.attrs, first.stroke),
+                xml(&first.text)
+            );
+            i = j;
+        }
+    }
+    fn image(&mut self, w: u32, h: u32, m: Affine, data: &[u8]) {
+        let mut png = Vec::new();
+        if image::codecs::png::PngEncoder::new(&mut png).write_image(data, w, h, image::ExtendedColorType::Rgba8).is_err() {
+            self.mark("图片编码失败，未导入".into(), m.transform_rect_bbox(Rect::new(0., 0., w as f64, h as f64)));
+            return;
+        }
+        let start = self.body.len();
+        let _ = write!(
+            self.body,
+            r#"<image width="{w}" height="{h}" transform="{}" xlink:href="data:image/png;base64,{}"/>"#,
+            matrix(m),
+            base64::engine::general_purpose::STANDARD.encode(png)
+        );
+        self.last_image = painted_quad(w, h, m, data).map(|bounds| (start, self.body.len(), bounds));
+    }
+}
+impl<'a> Device<'a> for Page {
+    fn set_soft_mask(&mut self, m: Option<pdf::SoftMask<'a>>) {
+        self.approx |= m.is_some()
+    }
+    fn set_blend_mode(&mut self, b: pdf::BlendMode) {
+        self.mode = b
+    }
+    fn draw_path(&mut self, p: &BezPath, t: Affine, color: &pdf::Paint<'a>, mode: &pdf::PathDrawMode) {
+        if self.full() || p.is_empty() {
+            return;
+        }
+        self.flush();
+        if !matches!(color, pdf::Paint::Color(_)) {
+            self.mark("复杂填充暂以灰色代替".into(), t.transform_rect_bbox(p.bounding_box()));
+        }
+        let attrs = match mode {
+            pdf::PathDrawMode::Fill(f) => {
+                format!("{} fill-rule='{}'", self.paint(color, "fill"), if matches!(f, pdf::FillRule::EvenOdd) { "evenodd" } else { "nonzero" })
+            }
+            pdf::PathDrawMode::Stroke(s) => {
+                let dash = s.dash_array.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ");
+                format!(
+                    "fill='none' {} stroke-width='{}' stroke-dasharray='{dash}' stroke-dashoffset='{}'",
+                    self.paint(color, "stroke"),
+                    s.line_width.max(0.1),
+                    s.dash_offset
+                )
+            }
+        };
+        let _ = write!(self.body, "<path d='{}' transform='{}' {attrs}/>", p.to_svg(), matrix(t));
+    }
+    fn push_clip_path(&mut self, c: &pdf::ClipPath) {
+        self.flush();
+        self.serial += 1;
+        let n = self.serial;
+        let rect = clip_quad(&c.path);
+        let duplicate = rect.is_some() && self.clips.iter().flatten().any(|(_, _, r)| *r == rect);
+        let active = !self.full() && !duplicate;
+        let start = self.body.len();
+        if active {
+            let rule = if matches!(c.fill, pdf::FillRule::EvenOdd) { "evenodd" } else { "nonzero" };
+            let _ = write!(
+                self.body,
+                "<defs><clipPath id='c{n}'><path d='{}' clip-rule='{rule}'/></clipPath></defs><g clip-path='url(#c{n})'>",
+                c.path.to_svg()
+            );
+        }
+        self.clips.push(active.then_some((start, self.body.len(), rect)));
+    }
+    fn pop_clip_path(&mut self) {
+        if let Some(Some((start, content, clip))) = self.clips.pop() {
+            self.flush();
+            // Remove only wrappers whose entire contents are a single fully covered image.
+            if let (Some(r), Some((a, b, bounds))) = (clip, self.last_image)
+                && a == content
+                && b == self.body.len()
+                && covers(r, bounds)
+            {
+                self.body.replace_range(start..content, "");
+                self.last_image = Some((start, self.body.len(), bounds));
+                return;
+            }
+            self.body.push_str("</g>")
+        }
+    }
+    fn push_transparency_group(&mut self, o: f32, m: Option<pdf::SoftMask<'a>>, b: pdf::BlendMode) {
+        self.approx |= m.is_some();
+        let active = (o < 1. || blend(b) != "normal") && !self.full();
+        self.groups.push(active);
+        if active {
+            self.flush();
+            let _ = write!(self.body, "<g opacity='{o}' style='mix-blend-mode:{}'>", blend(b));
+        }
+    }
+    fn pop_transparency_group(&mut self) {
+        if self.groups.pop() == Some(true) {
+            self.flush();
+            self.body.push_str("</g>")
+        }
+    }
+    fn draw_glyph(&mut self, g: &Glyph<'a>, t: Affine, gt: Affine, p: &pdf::Paint<'a>, mode: &pdf::GlyphDrawMode) {
+        if self.full() || matches!(mode, pdf::GlyphDrawMode::Invisible | pdf::GlyphDrawMode::Clip) {
+            return;
+        }
+        let m = t * gt;
+        let [a, b, c, d, x, y] = m.as_coeffs();
+        let size = c.hypot(d) * 1000.;
+        if size < 0.01 || !size.is_finite() {
+            return;
+        }
+        let text = match g.as_unicode() {
+            Some(BfString::Char(c)) => c.to_string(),
+            Some(BfString::String(s)) => s,
+            None => {
+                self.mark("缺少字符编码，文字可能转为轮廓或缺失".into(), Rect::new(x, y - size, x + size, y));
+                if let Glyph::Outline(o) = g {
+                    self.draw_path(&o.outline(), m, p, &pdf::PathDrawMode::Fill(pdf::FillRule::NonZero))
+                }
+                return;
+            }
+        };
+        if text.is_empty() || text.chars().any(char::is_control) {
+            return;
+        }
+        // Fill-and-stroke PDF text may arrive in two separate passes.
+        let key = (x.to_bits(), y.to_bits(), text.clone());
+        if let pdf::GlyphDrawMode::Stroke(st) = mode
+            && let Some(index) = self.fill_lines.remove(&key)
+        {
+            let stroke = self.paint(p, "stroke").split(" style=").next().unwrap_or_default().to_owned();
+            let width = f64::from(st.line_width) * t.determinant().abs().sqrt();
+            if let Some(line) = self.lines.get_mut(index) {
+                line.stroke = format!(" {stroke} stroke-width='{width}'");
+            }
+            return;
+        }
+
+        let (face, width) = match g {
+            Glyph::Outline(o) => {
+                let face = self.fonts.entry(o.font_cache_key()).or_insert_with(|| {
+                    let data = o.font_data();
+                    let name = data.as_ref().and_then(|f| f.postscript_name.as_deref()).unwrap_or("Helvetica");
+                    let name = name.rsplit('+').next().unwrap_or(name).trim_end_matches("-Identity-H");
+                    let name = match name {
+                        "黑体" | "SimHei,Regular" => "SimHei",
+                        _ => name,
+                    };
+                    let family = name.split('-').next().unwrap_or(name).trim_end_matches("PSMT").trim_end_matches("PS");
+                    let family = figcraft_text::fontdb::postscript_face(name)
+                        .map(|f| f.0)
+                        .or_else(|| super::load::installed_family(family, &figcraft_text::fontdb::family_names()))
+                        .unwrap_or_else(|| family.to_owned());
+                    let family = if !(family == "Heiti" && !data.as_ref().is_some_and(|f| f.embedded))
+                        && figcraft_text::fontdb::has_family(&family)
+                        && figcraft_text::fontdb::find_face(&family, "Regular").is_some()
+                    {
+                        family
+                    } else {
+                        self.substitutes.insert(o.font_cache_key(), name.chars().take(80).collect());
+                        "Noto Sans CJK SC".to_string()
+                    };
+                    let weight = data.as_ref().and_then(|f| f.weight).unwrap_or(400);
+                    let style = if data.as_ref().is_some_and(|f| f.is_italic) { "italic" } else { "normal" };
+                    format!(r#"font-family="{}" font-weight="{weight}" font-style="{style}""#, xml(&family))
+                });
+                (face.clone(), o.advance_width())
+            }
+            Glyph::Type3(o) => ("font-family='Helvetica'".to_owned(), o.advance_width()),
+        };
+        let attrs = if let pdf::GlyphDrawMode::Stroke(st) = mode {
+            format!("{face} fill='none' {} stroke-width='{}'", self.paint(p, "stroke"), f64::from(st.line_width) * t.determinant().abs().sqrt())
+        } else {
+            format!("{face} {}", self.paint(p, "fill"))
+        };
+        let width = width.unwrap_or(500.) as f64 * a;
+        if let Glyph::Outline(o) = g
+            && let Some(name) = self.substitutes.get(&o.font_cache_key())
+        {
+            self.mark(
+                format!("字体 {name} → Noto Sans CJK SC，字形或间距可能变化"),
+                Rect::new(x, y - size * 0.9, x + width.abs().max(size * 0.3), y + size * 0.18),
+            );
+        }
+        let k = 1000. / size;
+        let norm = Affine::new([a * k, b * k, -c * k, -d * k, x, y]);
+        self.has_text = true;
+        let next = self.lines.len();
+        if let Some(l) = self.lines.last_mut() {
+            let [_, _, _, _, _, ly] = l.m.as_coeffs();
+            let gap = (x - l.end) / size;
+            if l.attrs == attrs
+                && (l.size - size).abs() < 0.02
+                && (ly - y).abs() < size * 0.08
+                && (-0.26..0.56).contains(&gap)
+                && a > 0.
+                && b.abs() < 0.00001
+                && l.m.as_coeffs()[..4] == norm.as_coeffs()[..4]
+            {
+                if gap > 0.16 && !text.starts_with(' ') && !l.text.ends_with(' ') {
+                    l.text.push(' ')
+                }
+                l.text.push_str(&text);
+                l.end = x + width;
+                if matches!(mode, pdf::GlyphDrawMode::Fill) {
+                    self.fill_lines.insert(key, next - 1);
+                }
+                return;
+            }
+        }
+        if matches!(mode, pdf::GlyphDrawMode::Fill) {
+            self.fill_lines.insert(key, next);
+        }
+        self.lines.push(Line { m: norm, size, attrs, stroke: String::new(), end: x + width, text });
+    }
+    fn draw_image(&mut self, img: pdf::Image<'a, '_>, m: Affine) {
+        if self.full() {
+            return;
+        }
+        self.flush();
+        let mut ok = false;
+        if u64::from(img.width()) * u64::from(img.height()) > 24000000 {
+            self.overflow = true;
+            return;
+        }
+        match img {
+            pdf::Image::Raster(r) => r.with_rgba(
+                |pixels, alpha| {
+                    let (w, h) = (pixels.width(), pixels.height());
+                    let mut rgba = Vec::new();
+                    for i in 0..w as usize * h as usize {
+                        let a = alpha
+                            .as_ref()
+                            .and_then(|v| {
+                                let x = i % w as usize * v.width as usize / w as usize;
+                                let y = i / w as usize * v.height as usize / h as usize;
+                                v.data.get(y * v.width as usize + x)
+                            })
+                            .copied()
+                            .unwrap_or(255);
+                        match &pixels {
+                            pdf::ImageData::Rgb(d) => rgba.extend_from_slice(&d.data[i * 3..i * 3 + 3]),
+                            pdf::ImageData::Luma(d) => rgba.extend([d.data[i]; 3]),
+                        }
+                        rgba.push(a);
+                    }
+                    self.image(w, h, m, &rgba);
+                    ok = true;
+                },
+                None,
+            ),
+            pdf::Image::Stencil(s) => s.with_stencil(
+                |v, p| {
+                    if let pdf::Paint::Color(c) = p {
+                        let [r, g, b, _] = c.to_rgba().to_rgba8();
+                        let rgba = v.data.iter().flat_map(|a| [r, g, b, *a]).collect::<Vec<_>>();
+                        self.image(v.width, v.height, m, &rgba);
+                        ok = true
+                    }
+                },
+                None,
+            ),
+        }
+        if !ok {
+            self.mark("图片解码失败，未导入".into(), m.transform_rect_bbox(Rect::new(0., 0., 1., 1.)));
+        }
+    }
+}
+
+pub(super) fn import(s: &mut Session, bytes: &[u8], stem: &str, mut x: f64, y: f64) -> Result<Value> {
+    let err = |e: String| EngineError::Other(format!("PDF 导入失败 · {e}"));
+    if bytes.len() > 128 * 1024 * 1024 {
+        return Err(err("文件超过 128 MB".into()));
+    }
+    let input = craft_pdf::open_slice(bytes, None).map_err(|e| err(e.to_string()))?;
+    if !(1..=100).contains(&input.pages().len()) {
+        return Err(err("每次可导入 1 到 100 页".into()));
+    }
+    let cache = pdf::InterpreterCache::new();
+    let parent = s.page()?;
+    let mut doc = s.doc()?.clone();
+    let mut ids = Vec::new();
+    let mut warnings = Vec::new();
+    let mut locations = Vec::new();
+    figcraft_text::scan_system_fonts();
+    let mut total = 0;
+    for (i, page) in input.pages().iter().enumerate() {
+        let tx = page.initial_transform(true).to_kurbo();
+        let media = tx.transform_rect_bbox(page.media_box().to_kurbo());
+        let (w, h) = page.render_dimensions();
+        let (w, h) = (f64::from(w), f64::from(h));
+        let (w, h) = if (w - 595.).abs() < 1. && (h - 842.).abs() < 1. {
+            (595., 842.)
+        } else if (h - 595.).abs() < 1. && (w - 842.).abs() < 1. {
+            (842., 595.)
+        } else {
+            (w, h)
+        };
+        if !(0.1..=100000.).contains(&w) || !(0.1..=100000.).contains(&h) {
+            return Err(err("页面尺寸无效".into()));
+        }
+        let mut ctx = pdf::Context::new(
+            page.initial_transform(true).to_kurbo(),
+            page.intersected_crop_box().to_kurbo(),
+            &cache,
+            input.xref(),
+            pdf::InterpreterSettings::default(),
+        );
+        let mut dev = Page::default();
+        craft_pdf::interpret_page(page, &mut ctx, &mut dev).map_err(|e| err(e.to_string()))?;
+        dev.flush();
+        total += dev.body.len();
+        if dev.overflow || total > 256 * 1024 * 1024 {
+            return Err(err("页面过于复杂，请拆分后导入".into()));
+        }
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}">{}</svg>"#,
+            dev.body
+        );
+        let name = format!("{stem} · {:02}", i + 1);
+        let result = figcraft_svg::import_svg_with_notes(&mut doc, svg.as_bytes(), parent, x, y, &name).map_err(|e| err(e.to_string()))?;
+        warnings.extend(result.notes.into_iter().map(|n| format!("第 {} 页 · {n}", i + 1)));
+        if dev.approx && dev.marks.is_empty() {
+            warnings.push(format!("第 {} 页 · 蒙版或复杂绘制效果可能有差异，未能确定具体范围", i + 1));
+        }
+        if !dev.has_text {
+            warnings.push(format!("第 {} 页没有可提取文字", i + 1))
+        }
+        let id = result.frame;
+
+        if let Some(n) = doc.node_mut(id) {
+            n.fills = vec![figcraft_color::Paint::solid(figcraft_color::Color::WHITE)];
+            n.clip = true;
+        }
+        let mut todo = vec![id];
+        while let Some(key) = todo.pop() {
+            let Some(n) = doc.node_mut(key) else { continue };
+            todo.extend(n.children.iter().copied());
+            if let NodeKind::Text(td) = &mut n.kind
+                && let Some((text, width, step, justified)) = dev.paragraphs.remove(&n.name)
+            {
+                n.name = text.chars().take(48).collect();
+                td.characters = text;
+                td.runs.clear();
+                td.auto_resize = figcraft_doc::TextAutoResize::Height;
+                if justified {
+                    td.align_h = figcraft_doc::TextAlignH::Justified
+                }
+                td.style.line_height = LineHeight::Pixels(step);
+                n.transform = Affine::translate((0., (n.height - step) * 0.5)) * n.transform;
+                n.width = width.max(n.width) + 0.5;
+                n.height = figcraft_text::layout(td, Some(n.width), None).height;
+            }
+        }
+        let (mw, mh) = (media.width(), media.height());
+        if !(0.1..=100000.).contains(&mw) || !(0.1..=100000.).contains(&mh) {
+            return Err(err("纸张范围无效".into()));
+        }
+        let cropped = (mw - w).abs() > 0.01 || (mh - h).abs() > 0.01;
+        let fit = s.prefs.pdf_fit_a4;
+        let (pw, ph) = if fit {
+            (595., 842.)
+        } else if cropped {
+            (mw, mh)
+        } else {
+            (w, h)
+        };
+        let k = if fit { (pw / mw).min(ph / mh) } else { 1. };
+        let sheet = if cropped || fit {
+            let frame = doc.create(parent, NodeKind::Frame, &name, x, y, pw, ph).map_err(|e| err(e.to_string()))?;
+            doc.reparent(id, frame, None).map_err(|e| err(e.to_string()))?;
+            crate::cmd::arrange::scale_node(&mut doc, id, k)?;
+            if let Some(n) = doc.node_mut(id) {
+                n.name = "PDF 可见区域".into();
+                n.transform = Affine::translate(((pw - mw * k) * 0.5 - media.x0 * k, (ph - mh * k) * 0.5 - media.y0 * k));
+            }
+            if let Some(n) = doc.node_mut(frame) {
+                n.clip = true;
+                n.fills = vec![figcraft_color::Paint::solid(figcraft_color::Color::WHITE)];
+            }
+            frame
+        } else {
+            id
+        };
+        for (reason, r) in dev.marks {
+            let r = r.intersect(Rect::new(0., 0., w, h));
+            if r.is_zero_area() {
+                continue;
+            }
+            let note = format!("第 {} 页 · ({:.0}, {:.0}) · {reason}", i + 1, r.x0, r.y0);
+            locations.push(json!([note, id.0, r.x0 * k, r.y0 * k, r.x1 * k, r.y1 * k]));
+            warnings.push(note);
+        }
+        ids.push(sheet);
+        x += pw + 64.;
+    }
+    *s.doc_mut()? = doc;
+    s.set_selection(ids.clone());
+    if let Some(w) = warnings.first() {
+        s.message = Some(format!("已导入 {} 页 · {w}", ids.len()))
+    }
+    Ok(json!({"id":ids.last(),"ids":ids,"pages":ids.len(),"warnings":warnings,"pdfLocations":locations}))
+}

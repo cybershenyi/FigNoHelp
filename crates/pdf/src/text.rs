@@ -153,7 +153,9 @@ pub(crate) fn draw_text(ex: &mut Exporter, s: &mut Surface, n: &Node, xf: Affine
         if check_run {
             if real_text_written {
                 ex.live_text.insert(n.id);
-            } else {
+            } else if !(n.fills.is_empty() && n.has_visible_stroke()) {
+                // A stroke-only pass has no fill to embed. The page-level check
+                // still requires a matching live text sibling for that pass.
                 ex.failed_font.get_or_insert_with(|| (n.id, t.style.font_family.clone()));
             }
         }
