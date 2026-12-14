@@ -109,7 +109,7 @@ fn sorted(mut v: Vec<NodeId>) -> Vec<NodeId> {
 }
 
 #[test]
-fn clicking_a_device_background_after_its_nested_button_selects_the_device() {
+fn clicking_a_device_background_after_its_nested_button_clears_selection() {
     let mut s = Session::new();
     let device = id(&ex(&mut s, "frame.create", json!({"x": 132, "y": -148, "width": 440, "height": 956})));
     let button = id(&ex(&mut s, "frame.create", json!({"parent": device, "x": 155, "y": 30, "width": 130, "height": 34})));
@@ -119,12 +119,12 @@ fn clicking_a_device_background_after_its_nested_button_selects_the_device() {
     let before = s.doc().unwrap().clone();
     let history = s.undo_depth();
     s.pointer(&ev(PointerKind::Down, 352.0, 330.0, NONE)).unwrap();
-    assert_eq!(s.selection(), vec![device], "the parent is selected on press");
+    assert!(s.selection().is_empty());
     // Small pointer jitter must not turn the click into a zero-sized marquee.
     s.pointer(&ev(PointerKind::Move, 353.0, 330.0, NONE)).unwrap();
     s.pointer(&ev(PointerKind::Up, 353.0, 330.0, NONE)).unwrap();
     s.pointer(&ev(PointerKind::Hover, 353.0, 330.0, NONE)).unwrap();
-    assert_eq!(s.selection(), vec![device], "the parent stays selected after release and hover");
+    assert!(s.selection().is_empty());
     assert_eq!(*s.doc().unwrap(), before);
     assert_eq!(s.undo_depth(), history, "selection adds no edit history");
 }

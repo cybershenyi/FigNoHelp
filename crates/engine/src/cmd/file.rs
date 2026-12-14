@@ -20,8 +20,10 @@ mod export_html;
 pub(crate) mod import_ids;
 mod load;
 mod open;
-#[cfg(target_os="macos")]
+#[cfg(any(windows,target_os="macos"))]
 mod pdf_import;
+#[cfg(any(windows,target_os="macos"))]
+mod word;
 mod save;
 mod version;
 

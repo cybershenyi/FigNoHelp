@@ -696,10 +696,10 @@ fn number_field_impl(
     // area's; egui assigns a press by the frame before it, so Alt is held over the field before
     // the press, as a hand does. Alt as the drag begins is what makes it a scrub.
     let field_id = id.with("field");
-    let alt_now = ui.input(|i| i.modifiers.alt);
+    let alt_now = ui.input(|i| i.modifiers.alt || i.pointer.button_down(egui::PointerButton::Middle));
     let scrubbing_id = id.with("altscrub");
     let scrubbing = ui.data(|d| d.get_temp::<bool>(scrubbing_id)).unwrap_or(false);
-    let sense = if editing.is_none() && (alt_now || scrubbing) { Sense::click_and_drag() } else { field_sense(editing.is_some()) };
+    let sense = if editing.is_none() && (alt_now || scrubbing) { Sense::click_and_drag() } else if editing.is_none(){field_sense(false) | Sense::DRAG} else { field_sense(editing.is_some()) };
     let field_resp = ui.interact(edit_rect, field_id, sense);
     let alt_scrub = editing.is_none() && if field_resp.drag_started() { alt_now } else { scrubbing };
     ui.data_mut(|d| d.insert_temp(scrubbing_id, alt_scrub && field_resp.dragged() && !field_resp.drag_stopped()));
@@ -760,8 +760,8 @@ fn number_field_impl(
     };
     // With the keyboard on the field (Tab) and nothing typed yet, the arrows step it as it is.
     if editing.is_none()
-        && on_field
-        && let Some(by) = arrow_step(ui)
+        && (on_field || over)
+        && let Some(by) = if on_field { arrow_step(ui) } else { field_wheel::step(ui,id,key_step,key_big) }
     {
         out = Some(value.map_or(Edit::Each(Rel::Add(by)), |v| set(stepped(v, 1.0, by))));
     }

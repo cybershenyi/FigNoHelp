@@ -4,9 +4,19 @@
 
 起因很简单。我平时做完一组画板，想导出一份文字还能编辑的 PDF，得先把画板一张张导成 SVG，再用别的工具合并。来回折腾了不少次，干脆把这一步做到软件里了。
 
-## 我平时怎么用 PDF
+## 0.20.3 这次改了什么
 
-下面按 Mac 0.20.2 的界面来讲。
+- **Word 拖进来就能排版**　把 DOC、DOCX 拖进画布，统一按竖版 A4 重新分页，一页一个画板。第一次用要先安装 [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/)。
+- **导完直接拖走**　右上角会显示刚导出的文件，拖到聊天窗口就能用。卡片停留 8 秒，鼠标放上去会等你，消失后文件还在。
+- **数值微调**　鼠标放在数值框上滚动，或按住中键左右拖。按住 Shift 调得快一些，支持小数的参数可以按住 Option 或 Alt 细调。
+- **点空白取消选择**　点击画板空白处就能取消选中。要选整张画板，点上方的名字或左侧图层列表。
+- **描边圆角**　导入 SVG、PDF 和 Word 时，能拆成描边的图形默认用圆形转角，线宽和端点保留。
+- **Mac 图标**　给运行时的大鹅图标补上和安装包一致的留白。
+- **Windows 版**　这次也能直接拖入 PDF 了，PDF 仍按原页面大小导入。
+
+Word 在本机转换，能识别的文字尽量保留成可编辑图层。缺字体、复杂表格和浮动图片可能影响分页，导入后可以先看一下页数和换行。
+
+## 我平时怎么用 PDF
 
 - **导入 PDF**　直接把文件拖进画布，一页一个画板，横版、竖版按原来的尺寸和方向排。能识别的文字会保留成文字图层，扫描件里的字不会自动变成可编辑文字。
 - **检查导入效果**　如果字体被替换，或者有图形需要核对，点导入报告里能定位的条目，就能跳到对应位置。想看整页效果，点画布左上角的按钮就能暂时隐藏黄色标记。
@@ -30,8 +40,8 @@
 
 ## 下载
 
-- **[Mac 0.20.2（Apple 芯片）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.2/FigNoHelp-macOS-arm64.zip)**　解压后打开 `FigNoHelp.app`，中文系统显示「Fig不求人」。使用本地签名，未经 Apple 公证。
-- **[Windows 0.20.1（x64）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.1/FigCraft-Windows-x64.zip)**　完整解压后运行 `figcraft.exe`。这版还叫 FigCraft，未签名，暂时没有 Mac 0.20.2 的新功能。
+- **[Mac 0.20.3（Apple 芯片）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.3/FigNoHelp-macOS-arm64.zip)**　解压后打开 `FigNoHelp.app`，中文系统显示「Fig不求人」。使用本地签名，未经 Apple 公证。
+- **[Windows 0.20.3（x64）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.3/FigNoHelp-Windows-x64.zip)**　完整解压后运行 `figcraft.exe`。Windows 版未签名。
 
 [查看更新日志和历史版本](https://github.com/cybershenyi/FigNoHelp/releases)
 

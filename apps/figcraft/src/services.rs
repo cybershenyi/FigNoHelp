@@ -370,7 +370,7 @@ fn registered_program(command: &str) -> Option<&str> {
 
 /// Show `path` in the file manager, off this thread: the desktop may be slow to answer and the
 /// file manager keeps running.
-fn reveal(path: &Path) -> std::io::Result<()> {
+pub(crate) fn reveal(path: &Path) -> std::io::Result<()> {
     let path = path.to_path_buf();
     let show = move || {
         if let Err(e) = show_in_file_manager(&path) {
@@ -1052,7 +1052,7 @@ impl Services for Desktop {
 pub fn window_icon() -> Option<egui::IconData> {
     // macOS wants Apple's padded grid; the other platforms the rounded tile edge to edge.
     #[cfg(target_os = "macos")]
-    let bytes = include_bytes!("../../../assets/app-icon/figcraft-256.png");
+    let bytes = include_bytes!("../../../assets/app-icon/dock-256.png");
     #[cfg(not(target_os = "macos"))]
     let bytes = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.figcraft.png");
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();

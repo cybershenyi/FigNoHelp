@@ -606,11 +606,7 @@ pub(crate) fn stroke_props(s: &usvg::Stroke, k: f64, closed: bool) -> figcraft_d
         align: StrokeAlign::Center,
         cap_start: cap,
         cap_end: cap,
-        join: match s.linejoin() {
-            usvg::LineJoin::Round => StrokeJoin::Round,
-            usvg::LineJoin::Bevel => StrokeJoin::Bevel,
-            _ => StrokeJoin::Miter,
-        },
+        join: StrokeJoin::Round,
         miter_limit: f64::from(s.miterlimit().get()),
         dashes,
         ..Default::default()

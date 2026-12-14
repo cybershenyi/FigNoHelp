@@ -48,6 +48,7 @@ env_logger = { version = "0.11", default-features = false, features = ["auto-col
 # Core Audio on macOS (Apache-2.0). Linux and the BSDs use `pulseaudio` below instead, as cpal's
 # ALSA backend would need the system's ALSA development library to build.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+drag = "2.1.1"
 cpal = { version = "0.18", default-features = false }
 
 # The system's reduce-motion setting (UISettings.AnimationsEnabled), interface language

@@ -54,6 +54,7 @@ pub struct Prefs {
     pub invert_zoom: bool,
     /// The scroll wheel over the number field that has the keyboard steps it as the arrow keys do
     /// (Shift: the big step). Off: the wheel only scrolls the panels.
+    #[serde(rename="wheel_over_numbers")]
     pub wheel_steps_fields: bool,
     /// "system" by default; an explicit "light" or "dark" choice stays saved.
     pub theme: String,
@@ -284,7 +285,7 @@ impl Default for Prefs {
             font_links:vec![], pdf_fit_a4:false, report_pos:None,
             svg_choices: None,
             invert_zoom: false,
-            wheel_steps_fields: false,
+            wheel_steps_fields: true,
             theme: "system".into(),
             panel_widths: (240.0, 240.0),
             pages_height: None,

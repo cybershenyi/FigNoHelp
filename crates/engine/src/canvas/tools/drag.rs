@@ -86,8 +86,9 @@ impl Session {
         // selected; stepping out from a selected descendant is handled by the marquee below.
         // An empty frame (or a widget, or a board object such as a sticky) is picked and dragged.
         let in_section = |n: &figcraft_doc::Node| n.parent.and_then(|p| doc.node(p)).is_some_and(|p| matches!(p.kind, NodeKind::Section { .. }));
+        let blank = |id| !ev.cmd && doc.node(id).is_some_and(|n| matches!(n.kind,NodeKind::Frame) && !crate::widgets::is_widget(n) && !n.is_board_atom() && (n.parent==Some(page)||in_section(n)||n.name=="PDF 可见区域"));
         let board_background = |leaf: NodeId| {
-            (ev.cmd || !sel.contains(&leaf))
+            blank(leaf) || (ev.cmd || !sel.contains(&leaf))
                 && doc.node(leaf).is_some_and(|n| {
                     let board = match n.kind {
                         NodeKind::Section { contents_hidden } => !contents_hidden,
@@ -130,7 +131,7 @@ impl Session {
             Some(first)
                 if label.is_none()
                     && !ev.shift
-                    && !marks_out_a_selected_board
+                    && !leaf.is_some_and(blank) && !marks_out_a_selected_board
                     && behind_sel(target)
                     && selection_box(&doc, &sel).is_some_and(|q| in_quad(&q, ev.p())) =>
             {
@@ -219,7 +220,7 @@ impl Session {
                 // Clicking the background of the frame containing the current selection steps
                 // out to that frame. Keep the marquee gesture (without a Move interaction), so
                 // dragging here still selects its contents and cannot leave a stale snapshot.
-                let parent = hit.filter(|f| !ev.shift && !ev.cmd && within == Some(*f) && sel.iter().any(|s| doc.is_ancestor(*f, *s)));
+                let parent = hit.filter(|f| !blank(*f) && !ev.shift && !ev.cmd && within == Some(*f) && sel.iter().any(|s| doc.is_ancestor(*f, *s)));
                 // A Cmd/Ctrl press on a board's background, or on a layer that isn't selected, picks
                 // it for a click. A marquee that small holds nothing wholly, so it too waits for a
                 // real drag. With Shift the click toggles the board.

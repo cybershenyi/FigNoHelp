@@ -759,6 +759,7 @@ pub struct UiState {
     /// Every icon on one screen, for reviewing the set (control channel `ui.set {iconGallery}`).
     pub icon_gallery: bool,
     /// A message at the bottom of the window and how long it has been showing.
+    pub recent_exports: Vec<std::path::PathBuf>,
     pub toast: Option<(String, ToastClock)>,
     /// Every message shown as a toast this session, and the bell's list.
     pub notices: notices::Notices,
@@ -1033,6 +1034,7 @@ impl Default for UiState {
                 layout: craft_window::Layout::default(),
             },
             icon_gallery: false,
+            recent_exports: Vec::new(),
             toast: None,
             notices: notices::Notices::default(),
             present: None,

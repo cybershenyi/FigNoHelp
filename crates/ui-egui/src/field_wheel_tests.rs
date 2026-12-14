@@ -23,10 +23,11 @@ fn the_wheel_steps_a_focused_field_only_when_preferences_ask() {
     let (mut u, a, _) = setup();
     let width = |u: &Ui| geom(u, a).2;
     let (p, _) = field(&mut u, "Width");
+    assert_eq!(u.app.run("pref.wheelStepsFields", json!({})).unwrap()["on"], false);
     click(&mut u, p);
     let before = width(&u);
     wheel(&mut u, p, MouseWheelUnit::Line, 1.0, Modifiers::NONE);
-    assert_eq!(width(&u), before, "off by default: the wheel only scrolls");
+    assert_eq!(width(&u), before, "disabled: the wheel only scrolls");
 
     assert_eq!(u.app.run("pref.wheelStepsFields", json!({})).unwrap()["on"], true);
     wheel(&mut u, p, MouseWheelUnit::Line, 1.0, Modifiers::NONE);
@@ -45,9 +46,9 @@ fn the_wheel_steps_a_focused_field_only_when_preferences_ask() {
     wheel(&mut u, p, MouseWheelUnit::Point, 20.0, Modifiers::NONE);
     assert!(width(&u) > at);
 
-    // The field without the keyboard leaves the wheel alone.
+    // Hover alone suffices.
     let (h, _) = field(&mut u, "Height");
     let height = geom(&u, a).3;
     wheel(&mut u, h, MouseWheelUnit::Line, 1.0, Modifiers::NONE);
-    assert_eq!(geom(&u, a).3, height);
+    assert!(geom(&u, a).3 > height);
 }

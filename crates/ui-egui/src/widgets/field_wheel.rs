@@ -1,7 +1,4 @@
-//! Preferences ▸ Scroll over a focused number field to change it (`pref.wheelStepsFields`, off by
-//! default, #286): the scroll wheel over the number field that has the keyboard steps it as the
-//! arrow keys do (up adds, Shift the big step). A field without the keyboard never takes the wheel,
-//! so the panels scroll as before.
+//! Hover a number to step it with the wheel.
 
 use egui::{Event, Id, Ui, Vec2};
 
@@ -40,7 +37,7 @@ pub(super) fn step(ui: &Ui, id: Id, small: f64, big: f64) -> Option<f64> {
                 points -= whole * POINTS_PER_STEP;
                 whole
             };
-            by += f64::from(notches) * if modifiers.shift { big } else { small };
+            by += f64::from(notches) * if modifiers.shift { big } else if modifiers.alt { small * 0.1 } else { small };
         }
         // The scroll (and what smooth scrolling still has to give) is the field's.
         i.smooth_scroll_delta = Vec2::ZERO;

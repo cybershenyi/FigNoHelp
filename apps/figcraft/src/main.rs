@@ -45,6 +45,8 @@ mod profile_root;
 mod projects_store;
 mod recovery;
 mod services;
+#[cfg(any(windows,target_os="macos"))]
+mod export_cards;
 mod sound;
 mod start_shift;
 mod startup;
@@ -234,6 +236,8 @@ impl eframe::App for App {
                 figcraft_ui_egui::windows::guard(fig, &ctx, |fig| fig.ui(ui))
             })
         });
+        #[cfg(any(windows,target_os="macos"))]
+        with_app(|fig|export_cards::show(&ctx,frame,fig));
         // This frame drew the queued interrupted-session notice: the interruption is now reported.
         if self.nightly_notice_pending {
             self.nightly_notice_pending = false;
@@ -419,7 +423,7 @@ fn main() -> eframe::Result {
     if !nightly && args.iter().any(|a| a == "--version" || a == "-V") {
         println!(
             "FigNoHelp {}{}",
-            "0.20.2",
+            "0.20.3",
             option_env!("FIGCRAFT_BUILD_SHA").filter(|s| !s.is_empty()).map(|s| format!(" ({s})")).unwrap_or_default()
         );
         return Ok(());

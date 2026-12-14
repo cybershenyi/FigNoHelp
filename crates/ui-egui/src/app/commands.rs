@@ -45,6 +45,11 @@ impl FigApp {
         // screenshot admitted on the old file cannot accept pixels from the new one.
         self.observe_presentation();
         if let Ok(v) = &r {
+            if matches!(id,"file.export"|"file.exportLayers"|"file.exportFramesPdf"){
+                for item in std::iter::once(v).chain(v["files"].as_array().into_iter().flatten()){
+                    if let Some(p)=item["path"].as_str(){self.ui.recent_exports.push(p.into());}
+                }
+            }
             self.note_toggle(id, v);
             self.note_skipped(id, v);
             self.note_elsewhere(id, v);
