@@ -40,7 +40,7 @@ Word 在本机转换，能识别的文字尽量保留成可编辑图层。缺字
 
 ## 下载
 
-- **[Mac 0.20.3（Apple 芯片）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.3/FigNoHelp-macOS-arm64.zip)**　解压后打开 `FigNoHelp.app`，中文系统显示「Fig不求人」。使用本地签名，未经 Apple 公证。
+- **[Mac 0.20.3（Apple 芯片）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.3/FigNoHelp-macOS-arm64.zip)**　解压后打开 `FigNoHelp.app`，中文系统显示「Fig不求人」。使用 Developer ID 签名，已通过 Apple 公证并装订公证票据。
 - **[Windows 0.20.3（x64）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.3/FigNoHelp-Windows-x64.zip)**　完整解压后运行 `figcraft.exe`。Windows 版未签名。
 
 [查看更新日志和历史版本](https://github.com/cybershenyi/FigNoHelp/releases)

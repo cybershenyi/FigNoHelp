@@ -8,6 +8,6 @@
 - **Mac 图标**　给运行时的大鹅图标补上和安装包一致的留白。
 - **Windows 版**　这次也能直接拖入 PDF 了，PDF 仍按原页面大小导入。
 
-Mac 选 arm64，解压后打开 FigNoHelp.app。本地签名，未经 Apple 公证。Windows 选 x64，完整解压后打开 figcraft.exe，未签名。
+Mac 选 arm64，解压后打开 FigNoHelp.app。使用 Developer ID 签名，已通过 Apple 公证并装订公证票据。Windows 选 x64，完整解压后打开 figcraft.exe，未签名。
 
 Word 在本机转换，能识别的文字会尽量保留为文字图层。缺字体、复杂表格、浮动图片可能导致换行或位置变化，导入后记得核对。
