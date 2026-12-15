@@ -60,6 +60,7 @@ cpal = { version = "0.18", default-features = false }
 # account's name a first start signs work with (`user_name`: Windows.System.User). `System_UserProfile`
 # already pulls in `System`; it is named to say why the app asks the account for its name.
 [target.'cfg(windows)'.dependencies]
+tempfile = "3"
 craft-update = { workspace = true }
 windows = { version = "0.62", default-features = false, features = [
     "UI_ViewManagement",
