@@ -47,6 +47,8 @@ mod recovery;
 mod services;
 #[cfg(any(windows,target_os="macos"))]
 mod export_cards;
+#[cfg(any(windows,target_os="macos"))]
+mod word_setup;
 mod sound;
 mod start_shift;
 mod startup;
@@ -229,6 +231,8 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         figcraft_ui_egui::framework::before_ui(&ctx, &*frame);
+        #[cfg(any(windows,target_os="macos"))]
+        word_setup::show(&ctx);
         services::parented(frame, || {
             with_app(|fig| {
                 // The pen's pressure from craft-tablet's adapter, through the seam the web shell uses.
@@ -423,7 +427,7 @@ fn main() -> eframe::Result {
     if !nightly && args.iter().any(|a| a == "--version" || a == "-V") {
         println!(
             "FigNoHelp {}{}",
-            "0.20.3",
+            "0.20.4",
             option_env!("FIGCRAFT_BUILD_SHA").filter(|s| !s.is_empty()).map(|s| format!(" ({s})")).unwrap_or_default()
         );
         return Ok(());

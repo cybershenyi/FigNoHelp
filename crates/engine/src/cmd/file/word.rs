@@ -8,8 +8,25 @@ use std::{
 use wait_timeout::ChildExt;
 type Fallible<T> = Result<T, Box<dyn std::error::Error>>;
 
+pub fn engine_dir() -> Option<PathBuf> {
+    let root = if cfg!(windows) {
+        PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+    } else {
+        PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support")
+    };
+    root.is_absolute().then(|| root.join("FigNoHelp/Office-26.8.3"))
+}
+pub fn engine_binary() -> &'static str {
+    if cfg!(windows) { "program/soffice.com" } else { "Contents/MacOS/soffice" }
+}
+pub fn needs_setup() -> bool {
+    !crate::automation::file_access::automated() && crate::automation::file_access::current().is_none() && office().is_err()
+}
 fn office() -> Fallible<PathBuf> {
     let mut candidates = vec![PathBuf::from("/Applications/LibreOffice.app/Contents/MacOS/soffice")];
+    if let Some(root) = engine_dir() {
+        candidates.push(root.join(engine_binary()));
+    }
     for key in ["ProgramFiles", "ProgramFiles(x86)"] {
         if let Some(root) = std::env::var_os(key) {
             candidates.push(PathBuf::from(root).join("LibreOffice/program/soffice.com"));
@@ -41,6 +58,15 @@ pub(super) fn convert(bytes: &[u8], ext: &str) -> Fallible<Vec<u8>> {
     let bin = office()?;
     let tmp = tempfile::tempdir()?;
     let dir = tmp.path();
+    // Headless LibreOffice may only see its bundled Latin fonts. Give the isolated
+    // profile our trusted built-in CJK fallback before either conversion pass.
+    if let Some(face) = figcraft_text::fontdb::find_face("Noto Sans CJK SC", "Regular")
+        && let figcraft_text::fontdb::FontBytes::Static(data) = &face.bytes
+    {
+        let fonts = dir.join("profile/user/fonts");
+        fs::create_dir_all(&fonts)?;
+        fs::write(fonts.join("NotoSansCJKsc-Regular.otf"), data)?;
+    }
     let profile = url::Url::from_directory_path(dir.join("profile")).map_err(|_| "临时目录不可用")?;
     let run = |input: &str, format: &str| -> Fallible<()> {
         let mut cmd = Command::new(&bin);

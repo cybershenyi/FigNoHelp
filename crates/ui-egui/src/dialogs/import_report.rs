@@ -158,13 +158,22 @@ fn sentence(text: &str) -> String {
 pub fn capture(app: &mut FigApp, command: &str, params: &Value, result: &Value) {
     if let Some(report) = Report::from_result(command, params, result) {
         if let Some(items) = result["pdfLocations"].as_array() {
-            let mut review = Review { uid: app.session.ds().map_or(0, |d| d.uid), visible: true, ..Default::default() };
+            let uid = app.session.ds().map_or(0, |d| d.uid);
+            let review = &mut app.ui.pdf_review;
+            if review.uid != uid || review.items.is_empty() {
+                *review = Review { uid, visible: true, ..Default::default() };
+            }
+            review.focus = None;
             for item in items.iter().take(MAX_NOTES) {
                 if let Ok((note, id, x, y, r, b)) = serde_json::from_value::<(String, u64, f64, f64, f64, f64)>(item.clone()) {
-                    review.items.insert(note, (figcraft_doc::NodeId(id), figcraft_geom::Rect::new(x, y, r, b)));
+                    let value = (figcraft_doc::NodeId(id), figcraft_geom::Rect::new(x, y, r, b));
+                    if let Some(old) = review.items.insert(note.clone(), value)
+                        && old != value {
+                        review.items.insert(format!("{}:{note}", old.0.0), old);
+                    }
                 }
             }
-            app.ui.pdf_review = review;
+
         }
         keep(app, report);
     }
@@ -233,7 +242,7 @@ fn highlights(app: &mut FigApp, ctx: &egui::Context) {
             if ui.add(egui::Button::new(egui::RichText::new(label).color(fg)).fill(bg).stroke(egui::Stroke::new(1., edge))).clicked() {
                 app.ui.pdf_review.visible ^= true
             }
-            if ui.small_button("×").on_hover_text("清除此批标记").clicked() {
+            if ui.small_button("×").on_hover_text("清除当前文档的标记").clicked() {
                 app.ui.pdf_review = Review::default();
             }
         });

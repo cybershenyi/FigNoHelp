@@ -7,20 +7,58 @@ use std::{
 struct Card {
     path: PathBuf,
     expires: Instant,
-    thumb: Option<TextureHandle>,
+    thumb: std::sync::Arc<std::sync::OnceLock<Option<Preview>>>,
     size: u64,
 }
-fn thumbnail(ctx: &Context, path: &Path) -> Option<TextureHandle> {
-    let mut reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
-    let mut limits = image::Limits::default();
-    limits.max_alloc = Some(32 << 20);
-    reader.limits(limits);
-    let im = reader.decode().ok()?.thumbnail(72, 72).to_rgba8();
-    Some(ctx.load_texture(
+struct Preview {
+    texture: TextureHandle,
+    png: Vec<u8>,
+    pages: usize,
+}
+fn thumbnail(ctx: &Context, path: &Path) -> Option<Preview> {
+    use image::ImageEncoder as _;
+    let mut pages = 0;
+    let im = match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "pdf" => {
+            use craft_pdf::raster::{Options, RenderCache, render};
+            let data = std::fs::read(path).ok()?;
+            let file = craft_pdf::open_slice(&data, None).ok()?;
+            pages = file.pages().len();
+            let page = file.pages().first()?;
+            let (w, h) = page.render_dimensions();
+            let scale = 216.0 / w.max(h).max(1.);
+            let opts = Options { scale: [scale, scale], background: [255; 4], ..Default::default() };
+            let r = render(page, &RenderCache::new(), &Default::default(), &opts).ok()?;
+            image::RgbaImage::from_raw(r.width, r.height, r.bytes().to_vec())?
+        }
+        "svg" => {
+            let mut opts = resvg::usvg::Options::default();
+            opts.fontdb_mut().load_system_fonts();
+            let tree = resvg::usvg::Tree::from_data(&std::fs::read(path).ok()?, &opts).ok()?;
+            let size = tree.size();
+            let scale = 216.0 / size.width().max(size.height());
+            let mut pix = resvg::tiny_skia::Pixmap::new((size.width() * scale).ceil() as u32, (size.height() * scale).ceil() as u32)?;
+            pix.fill(resvg::tiny_skia::Color::WHITE);
+            resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pix.as_mut());
+            image::RgbaImage::from_raw(pix.width(), pix.height(), pix.take())?
+        }
+        _ => {
+            let mut reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+            let mut limits = image::Limits::default();
+            limits.max_alloc = Some(128 << 20);
+            reader.limits(limits);
+            reader.decode().ok()?.thumbnail(216, 216).to_rgba8()
+        }
+    };
+    let texture = ctx.load_texture(
         "export",
         egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw()),
         Default::default(),
-    ))
+    );
+    let mut png = vec![];
+    let small = image::imageops::thumbnail(&im, (im.width() / 2).max(1), (im.height() / 2).max(1));
+    image::codecs::png::PngEncoder::new(&mut png).write_image(&small, small.width(), small.height(), image::ExtendedColorType::Rgba8).ok()?;
+    Some(Preview { texture, png, pages })
 }
 pub fn show(ctx: &Context, frame: &eframe::Frame, app: &mut super::FigApp) {
     let id = Id::unique("recent_export_cards");
@@ -31,7 +69,15 @@ pub fn show(ctx: &Context, frame: &eframe::Frame, app: &mut super::FigApp) {
         let Ok(path) = path.canonicalize() else { continue };
         cards.retain(|c| c.path != path);
         let size = path.metadata().map(|m| m.len()).unwrap_or_default();
-        cards.insert(0, Card { thumb: if size < 8 << 20 { thumbnail(ctx, &path) } else { None }, path, size, expires: now + life });
+        let thumb = std::sync::Arc::new(std::sync::OnceLock::new());
+        if size <= 64 << 20 {
+            let (ctx, path, slot) = (ctx.clone(), path.clone(), thumb.clone());
+            let _ = std::thread::Builder::new().name("export-preview".into()).spawn(move || {
+                let _ = slot.set(thumbnail(&ctx, &path));
+                ctx.request_repaint();
+            });
+        }
+        cards.insert(0, Card { thumb, path, size, expires: now + life });
     }
     cards.truncate(5);
     cards.retain(|c| c.expires > now);
@@ -43,22 +89,25 @@ pub fn show(ctx: &Context, frame: &eframe::Frame, app: &mut super::FigApp) {
         cards.retain_mut(|card| {
             let mut keep = true;
             let p = &card.path;
+            let preview = card.thumb.get().and_then(Option::as_ref);
             let r = Frame::window(&ctx.global_style())
                 .show(ui, |ui| {
-                    ui.set_width(278.);
+                    ui.set_width(350.);
                     ui.horizontal(|ui| {
                         let name = p.file_name().unwrap_or_default().to_string_lossy();
-                        if let Some(t) = &card.thumb {
-                            ui.add(egui::Image::new(t).fit_to_exact_size(t.size_vec2() * 0.5));
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(108., 108.), Sense::hover());
+                        let ext = p.extension().unwrap_or_default().to_string_lossy().to_uppercase();
+                        if let Some(t) = preview {
+                            let size = t.texture.size_vec2() * 0.5;
+                            ui.put(egui::Rect::from_center_size(rect.center(), size), egui::Image::new(&t.texture).fit_to_exact_size(size));
                         } else {
-                            ui.strong(p.extension().unwrap_or_default().to_string_lossy().to_uppercase());
+                            ui.painter().text(rect.center(), Align2::CENTER_CENTER, &ext, egui::FontId::proportional(18.), ui.visuals().text_color());
                         }
                         ui.vertical(|ui| {
-                            ui.set_width(210.);
-                            let label = ui.add(Label::new(name.as_ref()).truncate().sense(Sense::click_and_drag())).on_hover_text(name.as_ref());
-                            if label.drag_started() {
-                                dragfile = Some(p.clone())
-                            }
+                            ui.set_width(228.);
+                            let pages = preview.filter(|v| v.pages > 1).map(|v| format!(" · {} 页", v.pages)).unwrap_or_default();
+                            ui.strong(format!("已导出 · {ext}{pages}"));
+                            ui.add(Label::new(name.as_ref()).truncate().sense(Sense::hover())).on_hover_text(name.as_ref());
                             ui.horizontal(|ui| {
                                 ui.small(format!("{:.1} KB", card.size as f64 / 1024.));
                                 if ui.small_button("打开").clicked() {
@@ -84,7 +133,9 @@ pub fn show(ctx: &Context, frame: &eframe::Frame, app: &mut super::FigApp) {
                 })
                 .response;
             if ui.interact(r.rect, id.with(p), Sense::drag()).drag_started() {
-                dragfile = Some(p.clone())
+                let pos = ctx.input(|i| i.pointer.press_origin()).unwrap_or(r.rect.center());
+                let rel = (pos - r.rect.min) / r.rect.size();
+                dragfile = Some((p.clone(), preview.map(|v| v.png.clone()), (rel.x.clamp(0., 1.), rel.y.clamp(0., 1.))))
             }
             if r.contains_pointer() {
                 card.expires = now + life;
@@ -94,9 +145,15 @@ pub fn show(ctx: &Context, frame: &eframe::Frame, app: &mut super::FigApp) {
         });
     });
     ctx.data_mut(|d| d.insert_temp(id, cards));
-    if let Some(path) = dragfile {
-        let icon = drag::Image::Raw(include_bytes!("../../../assets/app-icon/figcraft-48.png").to_vec());
-        if let Err(e) = drag::start_drag(frame, drag::DragItem::Files(vec![path]), icon, |_, _| {}, Default::default()) {
+    if let Some((path, png, hotspot)) = dragfile {
+        let icon = drag::Image::Raw(png.unwrap_or_else(|| include_bytes!("../../../assets/app-icon/figcraft-48.png").to_vec()));
+        if let Err(e) = drag::start_drag(
+            frame,
+            drag::DragItem::Files(vec![path]),
+            icon,
+            |_, _| {},
+            drag::Options { hotspot: Some(hotspot), skip_animatation_on_cancel_or_failure: true, ..Default::default() },
+        ) {
             app.toast(e.to_string())
         }
     }

@@ -145,6 +145,9 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" \
 EXECUTABLE="FigCraft"
 if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then
   EXECUTABLE="FigNoHelp"
+  ext="$APP/Contents/PlugIns/FigThumbnail.appex"
+  bash "$HERE/thumbnail/build.sh" "$ext" "${ARCH/aarch64/arm64}" "$SHORT_VERSION"
+  sign --options runtime --entitlements "$HERE/thumbnail/entitlements.plist" "$ext"
   mv "$APP/Contents/MacOS/FigCraft" "$APP/Contents/MacOS/$EXECUTABLE"
   for key in CFBundleDisplayName CFBundleName CFBundleExecutable; do
     plutil -replace "$key" -string "$EXECUTABLE" "$APP/Contents/Info.plist"

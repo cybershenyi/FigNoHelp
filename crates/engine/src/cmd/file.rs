@@ -23,7 +23,7 @@ mod open;
 #[cfg(any(windows,target_os="macos"))]
 mod pdf_import;
 #[cfg(any(windows,target_os="macos"))]
-mod word;
+pub mod word;
 mod save;
 mod version;
 
