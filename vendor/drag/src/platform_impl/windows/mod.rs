@@ -255,7 +255,7 @@ pub fn start_drag<W: HasWindowHandle, F: Fn(DragResult, CursorPosition) + Send +
 
                     let drop_result =
                         DoDragDrop(&data_object, &drop_source, effect, &mut out_dropeffect);
-                    let mut pt = hotspot.map_or(POINT { x: 0, y: 0 }, |(x,y)| POINT { x: (x * width as f32) as i32, y: (y * height as f32) as i32 });
+                    let mut pt = POINT { x: 0, y: 0 };
                     GetCursorPos(&mut pt)?;
                     if drop_result == DRAGDROP_S_DROP {
                         on_drop_callback(DragResult::Dropped, CursorPosition { x: pt.x, y: pt.y });
@@ -295,7 +295,7 @@ pub fn start_drag<W: HasWindowHandle, F: Fn(DragResult, CursorPosition) + Send +
                         DROPEFFECT_COPY,
                         &mut out_dropeffect,
                     );
-                    let mut pt = hotspot.map_or(POINT { x: 0, y: 0 }, |(x,y)| POINT { x: (x * width as f32) as i32, y: (y * height as f32) as i32 });
+                    let mut pt = POINT { x: 0, y: 0 };
                     GetCursorPos(&mut pt)?;
                     if drop_result == DRAGDROP_S_DROP {
                         on_drop_callback(DragResult::Dropped, CursorPosition { x: pt.x, y: pt.y });

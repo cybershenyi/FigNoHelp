@@ -154,7 +154,7 @@ pub fn show(ctx: &egui::Context) {
         }
     });
     if !state.files.is_empty() {
-        ctx.data_mut(|d| d.insert_temp(id, state))
+        ctx.data_mut(|d| d.insert_temp(id, state));
     }
 }
 fn word(path: &Path) -> bool {
