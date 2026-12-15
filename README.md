@@ -4,17 +4,25 @@
 
 起因很简单。我平时做完一组画板，想导出一份文字还能编辑的 PDF，得先把画板一张张导成 SVG，再用别的工具合并。来回折腾了不少次，干脆把这一步做到软件里了。
 
-## 0.20.3 这次改了什么
+## 0.20.4 这次改了什么
 
-- **Word 拖进来就能排版**　把 DOC、DOCX 拖进画布，统一按竖版 A4 重新分页，一页一个画板。第一次用要先安装 [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/)。
-- **导完直接拖走**　右上角会显示刚导出的文件，拖到聊天窗口就能用。卡片停留 8 秒，鼠标放上去会等你，消失后文件还在。
-- **数值微调**　鼠标放在数值框上滚动，或按住中键左右拖。按住 Shift 调得快一些，支持小数的参数可以按住 Option 或 Alt 细调。
-- **点空白取消选择**　点击画板空白处就能取消选中。要选整张画板，点上方的名字或左侧图层列表。
-- **描边圆角**　导入 SVG、PDF 和 Word 时，能拆成描边的图形默认用圆形转角，线宽和端点保留。
-- **Mac 图标**　给运行时的大鹅图标补上和安装包一致的留白。
-- **Windows 版**　这次也能直接拖入 PDF 了，PDF 仍按原页面大小导入。
+- **访达里看封面**　Mac 上打开图标预览，就能看见 .figcraft 工程里的封面或首页。旧工程也能读，前提是保存时带了预览图。
+- **导出后看缩略图**　右上角会显示刚导出的文件。PDF 能看第一页和页数，图片和 SVG 也能预览。拖文件时从按下的位置开始，少一次跳动。
+- **中文不再整行重复**　给 Word 排版引擎补了中文备用字体，修复了部分文档导入后整行变成同一个字的问题。
+- **连续导入保留标记**　在同一份工程里接着导入，前面画板上的黄色提示会保留。开关仍在画布左上角。
+- **按需下载排版引擎**　第一次拖入 Word 时，电脑里没装 LibreOffice 才会询问。可以取消，确认后能看到下载进度。
 
-Word 在本机转换，能识别的文字尽量保留成可编辑图层。缺字体、复杂表格和浮动图片可能影响分页，导入后可以先看一下页数和换行。
+## Word 怎么导入
+
+把 DOC 或 DOCX 拖进画布，按竖版 A4 重新分页，一页一个画板。已有 LibreOffice 就直接用。首次下载大约需要 301 MB（Mac）或 376 MB（Windows），下载的是排版引擎，文档留在本机。下载失败也可以[自己安装 LibreOffice](https://www.libreoffice.org/download/download-libreoffice/)，再把文件拖进来。
+
+原字体找不到时可能换用备用字体，复杂表格和浮动图片也可能影响分页。导入后先看一下页数和换行。
+
+## 画布上的小操作
+
+- **微调数值**　鼠标放在数值框上滚动，或按住中键左右拖。按住 Shift 调得快一些，支持小数的参数可以按住 Option 或 Alt 细调。
+- **取消选择**　点一下画板空白处。要选整张画板，点画板名字或左侧图层。
+- **拖走导出的文件**　右上角的卡片停留 8 秒，鼠标放上去会等你。可以直接拖到聊天窗口，卡片消失后文件还在。
 
 ## 我平时怎么用 PDF
 
@@ -40,8 +48,8 @@ Word 在本机转换，能识别的文字尽量保留成可编辑图层。缺字
 
 ## 下载
 
-- **[Mac 0.20.3（Apple 芯片）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.3/FigNoHelp-macOS-arm64.zip)**　解压后打开 `FigNoHelp.app`，中文系统显示「Fig不求人」。使用 Developer ID 签名，已通过 Apple 公证并装订公证票据。
-- **[Windows 0.20.3（x64）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.3/FigNoHelp-Windows-x64.zip)**　完整解压后运行 `figcraft.exe`。Windows 版未签名。
+- **[Mac 0.20.4（Apple 芯片）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.4/FigNoHelp-macOS-arm64.zip)**　解压后打开 `FigNoHelp.app`，中文系统显示「Fig不求人」。使用 Developer ID 签名，已通过 Apple 公证并装订公证票据。
+- **[Windows 0.20.4（x64）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.4/FigNoHelp-Windows-x64.zip)**　完整解压后运行 `figcraft.exe`。Windows 版未签名。
 
 [查看更新日志和历史版本](https://github.com/cybershenyi/FigNoHelp/releases)
 
