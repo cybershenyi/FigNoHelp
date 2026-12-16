@@ -45,7 +45,7 @@ pub mod updates_ui;
 pub mod variables_panel;
 pub mod version_compare;
 
-pub const VERSION: &str = "0.20.4";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Where a report goes.
 const ISSUES: &str = "https://github.com/storytold/figcraft/issues";

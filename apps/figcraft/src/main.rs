@@ -427,7 +427,7 @@ fn main() -> eframe::Result {
     if !nightly && args.iter().any(|a| a == "--version" || a == "-V") {
         println!(
             "Figme {}{}",
-            "0.20.4",
+            env!("CARGO_PKG_VERSION"),
             option_env!("FIGCRAFT_BUILD_SHA").filter(|s| !s.is_empty()).map(|s| format!(" ({s})")).unwrap_or_default()
         );
         return Ok(());
