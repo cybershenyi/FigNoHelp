@@ -2012,8 +2012,11 @@ pub fn text_field_inline(ui: &mut Ui, id: Id, value: &str, rect: Rect, font: egu
             a11y::own_focus(&r);
             keep_focus(&r, started);
             crate::shortcuts::release_field_for_save(&r);
-            // A rename or a hex edit starts with the whole text selected.
-            select_all_on_focus(ui, &r, &text);
+            // Only the initial edit selects everything. Subsequent caret changes must stick.
+            if started {
+                select_all(ui, te_id, &text);
+                ui.data_mut(|d| d.remove::<bool>(select_all_id(te_id)));
+            }
             // The Enter that started the edit (from the keyboard) doesn't end it.
             let enter = !started && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));

@@ -193,6 +193,7 @@ fn about_body(ui: &mut egui::Ui, t: &Tokens) {
         "Interface design and prototyping. A free, open-source, clean-room design tool written from scratch in Rust, part of the ArtCraft Crafting Apps.",
     ));
     ui.add_space(8.0);
+    ui.hyperlink_to("Figme · github.com/cybershenyi/Figme", "https://github.com/cybershenyi/Figme");
     ui.hyperlink_to("getartcraft.com/apps/figcraft", "https://getartcraft.com/apps/figcraft");
     ui.hyperlink_to(tr("Join us on Discord"), "https://discord.gg/artcraft");
     ui.add_space(8.0);

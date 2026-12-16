@@ -230,7 +230,8 @@ fn highlights(app: &mut FigApp, ctx: &egui::Context) {
             }
         }
     }
-    egui::Area::new(egui::Id::unique("pdf_review_toggle")).fixed_pos(canvas.min + egui::vec2(6., 6.)).show(ctx, |ui| {
+    let inset = if app.session.ds().is_ok_and(|d| d.view.rulers_shown()) { crate::canvas::RULER } else { 0.0 };
+    egui::Area::new(egui::Id::unique("pdf_review_toggle")).fixed_pos(canvas.min + egui::Vec2::splat(8.0 + inset)).show(ctx, |ui| {
         ui.horizontal(|ui| {
             let active = app.ui.pdf_review.visible;
             let label = if active { "隐藏黄色标记" } else { "显示黄色标记" };

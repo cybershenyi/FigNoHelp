@@ -86,7 +86,7 @@ impl Session {
         // selected; stepping out from a selected descendant is handled by the marquee below.
         // An empty frame (or a widget, or a board object such as a sticky) is picked and dragged.
         let in_section = |n: &figcraft_doc::Node| n.parent.and_then(|p| doc.node(p)).is_some_and(|p| matches!(p.kind, NodeKind::Section { .. }));
-        let blank = |id| !ev.cmd && doc.node(id).is_some_and(|n| matches!(n.kind,NodeKind::Frame) && !crate::widgets::is_widget(n) && !n.is_board_atom() && (n.parent==Some(page)||in_section(n)||n.name=="PDF 可见区域"));
+        let blank = |id| doc.node(id).is_some_and(|n| matches!(n.kind,NodeKind::Frame) && !crate::widgets::is_widget(n) && !n.is_board_atom() && (n.parent==Some(page)||in_section(n)||n.name=="PDF 可见区域"));
         let board_background = |leaf: NodeId| {
             blank(leaf) || (ev.cmd || !sel.contains(&leaf))
                 && doc.node(leaf).is_some_and(|n| {
@@ -100,7 +100,7 @@ impl Session {
         let label = label_at(&doc, page, &self.tool.labels, ev.p());
         let leaf = self.hit_pick(&doc, page, ev.p(), ev.tol() * 2.0, ev.cmd);
         let hit = label.or(leaf);
-        let background_under_cmd = leaf.filter(|l| ev.cmd && label.is_none() && board_background(*l));
+        let background_under_cmd = leaf.filter(|l| ev.cmd && label.is_none() && !blank(*l) && board_background(*l));
         let target = label.or_else(|| leaf.filter(|leaf| !board_background(*leaf)).map(|leaf| select_target(&doc, leaf, &sel, ev.cmd)));
         // A press inside the selection's box that reaches nothing above it (an unfilled shape's
         // inside, the frame or canvas behind it, or a layer stacked below the selected layer the

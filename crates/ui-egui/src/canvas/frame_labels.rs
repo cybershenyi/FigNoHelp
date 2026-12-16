@@ -173,7 +173,28 @@ pub fn rename_field(app: &mut FigApp, ui: &mut egui::Ui) {
     let font = regular(11.0);
     let text_w = ui.painter().layout_no_wrap(name.clone(), font.clone(), Color32::WHITE).size().x;
     let rect = Rect::from_min_size(pos2(area.min.x, area.max.y - 16.0), vec2((text_w + 24.0).max(area.width()).clamp(80.0, 480.0), 16.0));
-    let (done, open) = crate::widgets::rename_field(ui, field_id(r.id), &name, rect, font, r.start);
+    // Separate layer so the canvas does not surrender the field's focus on every click.
+    let id = field_id(r.id);
+    let (done, open) = egui::Area::new(id.with("editor"))
+        .order(egui::Order::Foreground)
+        .movable(false)
+        .fixed_pos(rect.min - vec2(3., 6.))
+        .default_size(rect.size() + vec2(6., 12.))
+        .show(ui.ctx(), |ui| {
+            let field = Rect::from_min_size(ui.min_rect().min + vec2(3., 2.), vec2(rect.width(), 24.0));
+            ui.set_min_size(rect.size() + vec2(6., 12.));
+            crate::widgets::rename_field(ui, id, &name, field, font, r.start)
+        }).inner;
+    if open {
+        // A pointer press can reset egui's focus filter. Keep arrow navigation in the
+        // editor, including the first keystroke after clicking between characters.
+        ui.memory_mut(|m| {
+            m.move_focus(egui::FocusDirection::None);
+            m.set_focus_lock_filter(id.with("te"), egui::EventFilter {
+                horizontal_arrows: true, vertical_arrows: true, ..Default::default()
+            });
+        });
+    }
     app.ui.rename_label = open.then_some(crate::layers::Rename { id: r.id, start: false });
     if let Some(new) = done {
         app.run("object.rename", serde_json::json!({"ids": [r.id], "name": new}));

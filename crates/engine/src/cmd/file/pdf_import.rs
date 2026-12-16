@@ -94,6 +94,8 @@ struct Page {
     lines: Vec<Line>,
     paragraphs: HashMap<String, (String, f64, f64, bool)>,
     fonts: HashMap<u128, String>,
+    repairs: HashMap<u128, crate::pdf_faces::Repair>,
+    embedded: HashMap<u128, Option<crate::pdf_faces::Subset>>,
     fill_lines: HashMap<(u64, u64, String), usize>,
     substitutes: HashMap<u128, String>,
     marks: Vec<(String, Rect)>,
@@ -298,14 +300,68 @@ impl<'a> Device<'a> for Page {
         if size < 0.01 || !size.is_finite() {
             return;
         }
-        let text = match g.as_unicode() {
+        let mut unicode = g.as_unicode();
+        let mut original = None;
+        if let Glyph::Outline(o) = g {
+            let key = o.font_cache_key();
+            let entry = self.embedded.entry(key).or_insert_with(|| {
+                let f = o.font_data()?;
+                if !f.embedded || f.index != 0 {
+                    return None;
+                }
+                let bytes = f.data.as_ref().as_ref();
+                let face = crate::pdf_faces::subset(bytes);
+                if face.is_none()
+                    && self.repairs.len() < 128
+                    && let Some(r) = crate::pdf_faces::Repair::new(bytes)
+                {
+                    self.repairs.insert(key, r);
+                }
+                face
+            });
+            let gid = o.glyph_id().to_u32();
+            let mapped = match &unicode {
+                Some(BfString::Char(c)) => Some(*c),
+                Some(BfString::String(s)) if s.chars().count() == 1 => s.chars().next(),
+                _ => None,
+            };
+            if let Some(r) = self.repairs.get_mut(&key)
+                && let Some(c) = mapped
+            {
+                r.record(c, gid);
+            }
+            if let Some(subset) = entry {
+                if let Some(c) =
+                    mapped.filter(|&c| gid != 0 && subset.face.glyph_for(c) == gid).or_else(|| subset.reverse.get(&gid).copied().flatten())
+                {
+                    unicode = Some(BfString::Char(c));
+                    original = Some(subset.face.family.clone());
+                } else if mapped.is_some() && !subset.reverse.is_empty() {
+                    unicode = None;
+                }
+            }
+        }
+        let text = match unicode {
             Some(BfString::Char(c)) => c.to_string(),
             Some(BfString::String(s)) => s,
             None => {
-                self.mark("缺少字符编码，文字可能转为轮廓或缺失".into(), Rect::new(x, y - size, x + size, y));
                 if let Glyph::Outline(o) = g {
-                    self.draw_path(&o.outline(), m, p, &pdf::PathDrawMode::Fill(pdf::FillRule::NonZero))
+                    let path = o.outline();
+                    if !path.is_empty() {
+                        self.mark("已保留原字形轮廓，此处不能直接改字".into(), m.transform_rect_bbox(path.bounding_box()));
+                        self.draw_path(
+                            &path,
+                            m,
+                            p,
+                            &match mode {
+                                pdf::GlyphDrawMode::Stroke(st) => pdf::PathDrawMode::Stroke(st.clone()),
+                                _ => pdf::PathDrawMode::Fill(pdf::FillRule::NonZero),
+                            },
+                        );
+                        return;
+                    }
                 }
+                self.mark("缺少字符编码，文字可能缺失".into(), Rect::new(x, y - size, x + size, y));
                 return;
             }
         };
@@ -327,33 +383,54 @@ impl<'a> Device<'a> for Page {
 
         let (face, width) = match g {
             Glyph::Outline(o) => {
-                let face = self.fonts.entry(o.font_cache_key()).or_insert_with(|| {
-                    let data = o.font_data();
-                    let name = data.as_ref().and_then(|f| f.postscript_name.as_deref()).unwrap_or("Helvetica");
-                    let name = name.rsplit('+').next().unwrap_or(name).trim_end_matches("-Identity-H");
-                    let name = match name {
-                        "黑体" | "SimHei,Regular" => "SimHei",
-                        _ => name,
-                    };
-                    let family = name.split('-').next().unwrap_or(name).trim_end_matches("PSMT").trim_end_matches("PS");
-                    let family = figcraft_text::fontdb::postscript_face(name)
-                        .map(|f| f.0)
-                        .or_else(|| super::load::installed_family(family, &figcraft_text::fontdb::family_names()))
-                        .unwrap_or_else(|| family.to_owned());
-                    let family = if !(family == "Heiti" && !data.as_ref().is_some_and(|f| f.embedded))
-                        && figcraft_text::fontdb::has_family(&family)
-                        && figcraft_text::fontdb::find_face(&family, "Regular").is_some()
-                    {
-                        family
-                    } else {
-                        self.substitutes.insert(o.font_cache_key(), name.chars().take(80).collect());
-                        "Noto Sans CJK SC".to_string()
-                    };
-                    let weight = data.as_ref().and_then(|f| f.weight).unwrap_or(400);
-                    let style = if data.as_ref().is_some_and(|f| f.is_italic) { "italic" } else { "normal" };
-                    format!(r#"font-family="{}" font-weight="{weight}" font-style="{style}""#, xml(&family))
-                });
-                (face.clone(), o.advance_width())
+                if let Some(family) = original {
+                    (format!(r#"font-family="{}""#, xml(&family)), o.advance_width())
+                } else {
+                    let face = self.fonts.entry(o.font_cache_key()).or_insert_with(|| {
+                        let data = o.font_data();
+                        let name = data.as_ref().and_then(|f| f.postscript_name.as_deref()).unwrap_or("Helvetica");
+                        let name = name.rsplit('+').next().unwrap_or(name).trim_end_matches("-Identity-H");
+                        let name = match name {
+                            "黑体" | "SimHei,Regular" => "SimHei",
+                            _ => name,
+                        };
+                        let family = name.split('-').next().unwrap_or(name).trim_end_matches("PSMT").trim_end_matches("PS");
+                        let family = figcraft_text::fontdb::postscript_face(name)
+                            .map(|f| f.0)
+                            .or_else(|| super::load::installed_family(family, &figcraft_text::fontdb::family_names()))
+                            .unwrap_or_else(|| family.to_owned());
+                        let family = if !(family == "Heiti" && !data.as_ref().is_some_and(|f| f.embedded))
+                            && figcraft_text::fontdb::has_family(&family)
+                            && figcraft_text::fontdb::find_face(&family, "Regular").is_some()
+                        {
+                            family
+                        } else {
+                            self.substitutes.insert(o.font_cache_key(), name.chars().take(80).collect());
+                            "Noto Sans CJK SC".to_string()
+                        };
+                        let weight = data.as_ref().and_then(|f| f.weight).unwrap_or(400);
+                        let style = if data.as_ref().is_some_and(|f| f.is_italic) { "italic" } else { "normal" };
+                        format!(r#"font-family="{}" font-weight="{weight}" font-style="{style}""#, xml(&family))
+                    });
+                    let face = face.clone();
+                    if self.substitutes.contains_key(&o.font_cache_key()) && o.font_data().is_some_and(|f| f.embedded) {
+                        let path = o.outline();
+                        if !path.is_empty() {
+                            self.mark("已保留原字形轮廓，此处不能直接改字".into(), m.transform_rect_bbox(path.bounding_box()));
+                            self.draw_path(
+                                &path,
+                                m,
+                                p,
+                                &match mode {
+                                    pdf::GlyphDrawMode::Stroke(st) => pdf::PathDrawMode::Stroke(st.clone()),
+                                    _ => pdf::PathDrawMode::Fill(pdf::FillRule::NonZero),
+                                },
+                            );
+                            return;
+                        }
+                    }
+                    (face, o.advance_width())
+                }
             }
             Glyph::Type3(o) => ("font-family='Helvetica'".to_owned(), o.advance_width()),
         };
@@ -488,16 +565,35 @@ pub(super) fn import(s: &mut Session, bytes: &[u8], stem: &str, mut x: f64, y: f
         if !(0.1..=100000.).contains(&w) || !(0.1..=100000.).contains(&h) {
             return Err(err("页面尺寸无效".into()));
         }
-        let mut ctx = pdf::Context::new(
-            page.initial_transform(true).to_kurbo(),
-            page.intersected_crop_box().to_kurbo(),
-            &cache,
-            input.xref(),
-            pdf::InterpreterSettings::default(),
-        );
+        let make_ctx = || {
+            pdf::Context::new(
+                page.initial_transform(true).to_kurbo(),
+                page.intersected_crop_box().to_kurbo(),
+                &cache,
+                input.xref(),
+                pdf::InterpreterSettings::default(),
+            )
+        };
         let mut dev = Page::default();
-        craft_pdf::interpret_page(page, &mut ctx, &mut dev).map_err(|e| err(e.to_string()))?;
+        craft_pdf::interpret_page(page, &mut make_ctx(), &mut dev).map_err(|e| err(e.to_string()))?;
+        // Replay only when a missing character table was actually reconstructed.
+        let mut repaired = false;
+        if !dev.overflow {
+            for (key, repair) in std::mem::take(&mut dev.repairs) {
+                if let Some(face) = repair.finish() {
+                    dev.embedded.insert(key, Some(face));
+                    repaired = true;
+                }
+            }
+        }
+        if repaired {
+            dev = Page { embedded: std::mem::take(&mut dev.embedded), ..Page::default() };
+            craft_pdf::interpret_page(page, &mut make_ctx(), &mut dev).map_err(|e| err(e.to_string()))?;
+        }
         dev.flush();
+        for subset in dev.embedded.values().flatten() {
+            crate::pdf_faces::save(&mut doc, &subset.face);
+        }
         total += dev.body.len();
         if dev.overflow || total > 256 * 1024 * 1024 {
             return Err(err("页面过于复杂，请拆分后导入".into()));

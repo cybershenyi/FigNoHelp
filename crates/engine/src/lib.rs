@@ -10,6 +10,7 @@
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 mod assets;
+mod pdf_faces;
 mod automation;
 mod boards;
 mod canvas;

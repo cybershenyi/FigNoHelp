@@ -88,3 +88,26 @@ mod tests {
         assert!(super::lookup(&ctx, "试用").contains("foobar"));
     }
 }
+
+pub fn chinese_label(family: &str) -> Option<&'static str> {
+    Some(match key(family).as_str() {
+        "宋体" | "simsun" => "宋体（SimSun）",
+        "黑体" | "simhei" => "黑体（SimHei）",
+        "新宋体" | "nsimsun" => "新宋体（NSimSun）",
+        "仿宋" | "fangsong" => "仿宋（FangSong）",
+        "楷体" | "kaiti" => "楷体（KaiTi）",
+        "微软雅黑" | "microsoftyahei" => "微软雅黑（Microsoft YaHei）",
+        "等线" | "dengxian" => "等线（DengXian）",
+        "stsong" | "华文宋体" => "华文宋体（STSong）",
+        "华文楷体" | "stkaiti" => "华文楷体（STKaiti）",
+        "华文仿宋" | "stfangsong" => "华文仿宋（STFangsong）",
+        "苹方简" | "pingfangsc" => "苹方简（PingFang SC）",
+        "細明體" | "mingliu" => "細明體（MingLiU）",
+        "新細明體" | "pmingliu" => "新細明體（PMingLiU）",
+        _ => return None,
+    })
+}
+
+pub fn display_name(family: &str) -> &str {
+    if crate::i18n::current_code().starts_with("zh") { chinese_label(family).unwrap_or(family) } else { family }
+}

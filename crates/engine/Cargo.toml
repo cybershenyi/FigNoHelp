@@ -9,6 +9,7 @@ description = "FigCraft engine: sessions, undo history, the command registry eve
 workspace = true
 
 [dependencies]
+write-fonts = { version = "0.48.1", features = ["read"] }
 figcraft-geom = { workspace = true }
 figcraft-color = { workspace = true }
 figcraft-doc = { workspace = true }

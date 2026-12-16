@@ -925,9 +925,27 @@ fn text_keys(app: &mut FigApp, ctx: &Context, events: &[Event], ime_input: Optio
     app.sync_preedit();
 }
 
+fn warn_pdf_glyphs(app: &mut FigApp, inserted: &str) {
+    let Some((id,_,_)) = figcraft_engine::textedit::selected_range(&app.session) else { return };
+    let Some(n) = app.session.doc().ok().and_then(|d| d.node(id)) else { return };
+    let figcraft_doc::NodeKind::Text(t) = &n.kind else { return };
+    let family = &t.style.font_family;
+    if !family.starts_with("PDF-") || family.len()!=28 { return; }
+    let Some(face) = figcraft_text::fontdb::find_face(family, "Regular") else { return };
+    let mut absent = String::new();
+    for c in inserted.chars().filter(|c| !c.is_whitespace() && !face.has_char(*c)) {
+        if !absent.contains(c) { absent.push(c); }
+        if absent.chars().count()==8 { break; }
+    }
+    if !absent.is_empty() {
+        app.toast(format!("原 PDF 字体不含「{absent}」，这些字将尝试使用备用字体"));
+    }
+}
+
 /// Insert plain text (the engine normalises line endings and drops control chars) into the edit,
 /// noting the application change the mutation caused.
 fn insert_text(app: &mut FigApp, ctx: &Context, t: &str) {
+    warn_pdf_glyphs(app, t);
     let before = ime_stamp(app);
     if let Err(e) = figcraft_engine::textedit::insert(&mut app.session, t) {
         app.toast(e.to_string());
@@ -972,7 +990,7 @@ fn ime_event(app: &mut FigApp, ctx: &Context, ev: &egui::ImeEvent) {
         egui::ImeEvent::Commit(t) => {
             let before = ime_stamp(app);
             match figcraft_engine::textedit::insert_ime_commit(&mut app.session, t) {
-                Ok(ImeInsertion::Plain) => ime_receipt(app, ctx, before),
+                Ok(ImeInsertion::Plain) => { ime_receipt(app, ctx, before); warn_pdf_glyphs(app, t); },
                 Ok(ImeInsertion::Transformed) => note_ime_application_change(app, ctx),
                 Ok(ImeInsertion::Nothing) => {}
                 Err(e) => app.toast(e.to_string()),

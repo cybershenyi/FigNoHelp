@@ -308,6 +308,7 @@ static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 
 impl DocState {
     pub fn new(mut doc: Document, path: Option<String>) -> Self {
+        crate::pdf_faces::restore(&doc);
         if doc.pages.is_empty() {
             doc.repair();
         }

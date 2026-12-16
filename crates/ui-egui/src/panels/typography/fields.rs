@@ -224,7 +224,7 @@ fn apply_variable_item(ui: &mut Ui, ids: &[NodeId], field: &str, anchor: &egui::
 fn family_row(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], family: Option<&str>, editing: bool, apply_style: &dyn Fn(&mut FigApp, &str, Value)) {
     let range = figcraft_engine::textedit::selected_range(&app.session);
     let w = ui.available_width();
-    let resp = font_dropdown(app, ui, ids, "fontFamily", family, w, editing);
+    let resp = font_dropdown(app, ui, ids, "fontFamily", family.map(crate::font_links::display_name), w, editing);
     let offer = app.services.can_ask_for_local_fonts();
     let mut ask = false;
     let before_search = |ui: &mut Ui| {

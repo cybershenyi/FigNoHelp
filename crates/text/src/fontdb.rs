@@ -278,6 +278,19 @@ impl Face {
         self.charmap.get(&(c as u32)).is_some_and(|g| *g != 0)
     }
 
+    // Only unique, printable Unicode mappings are reliable for reversing a PDF glyph.
+    pub fn unicode_by_glyph(&self) -> HashMap<u32, Option<char>> {
+        let mut out = HashMap::new();
+        for (&u, &gid) in &self.charmap {
+            if gid != 0 && let Some(c) = char::from_u32(u)
+                && !c.is_control() && !matches!(u, 0xe000..=0xf8ff | 0xf0000..=0x10ffff | 0xfffd)
+            {
+                out.entry(gid).and_modify(|v| *v = None).or_insert(Some(c));
+            }
+        }
+        out
+    }
+
     pub fn glyph_for(&self, c: char) -> u32 {
         self.charmap.get(&(c as u32)).copied().unwrap_or(0)
     }

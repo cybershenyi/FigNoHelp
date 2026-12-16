@@ -4,13 +4,13 @@ Figme 是我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉出�
 
 起因很简单。我平时做完一组画板，想导出一份文字还能编辑的 PDF，得先把画板一张张导成 SVG，再用别的工具合并。来回折腾了不少次，干脆把这一步做到软件里了。
 
-## 0.20.5 这次改了什么
+## 0.20.6 这次改了什么
 
-- **改名叫 Figme**　中英文系统都用这个名字，之前保存的 .figcraft 文件照常打开。
-- **欢迎页也能拖 PDF**　把 PDF 拖进欢迎页，直接新建一个设计文件。导入后，整组画板会居中显示。
-- **文件名不用重打**　新工程自动用 PDF 的名字，去掉末尾的 .pdf。在完全空白、没保存过的 Untitled 里也一样。已有内容的工程保留原名。
-- **黄色标记只在画布显示**　回到欢迎页就收起开关，切回工程还能接着看。
-- **随时看更新日志**　升级后第一次打开会弹出 What’s New。关掉后，在欢迎页左下角点「更新日志」就能再看，也能直接去 GitHub。
+- **PDF 缺字体**　电脑里没装原字体时，尽量用 PDF 自带的字形。部分原来只能转曲的文字，现在也能直接改了。实在认不准的字，保留轮廓并标黄。
+- **画板改名**　双击画板名后，点到哪儿就从哪儿改。也可以拖选几个字，或按住 Shift 用方向键选字。
+- **画板选择**　按住 ⌘ 点击画板空白处，不会再选中整个画板。要选画板，点它的名字就行。
+- **字体双名**　中文界面里，宋体（SimSun）、黑体（SimHei）等字体同时显示中英文名，两种名字都能搜。
+- **界面微调**　黄色标记开关避开了标尺，导出浮窗更紧凑了。「关于」里也加了 Figme 的 GitHub 地址。
 
 ## Word 怎么导入
 
@@ -48,8 +48,8 @@ Figme 是我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉出�
 
 ## 下载
 
-- **[Mac 0.20.5（Apple 芯片）](https://github.com/cybershenyi/Figme/releases/download/v0.20.5/Figme-macOS-arm64.zip)**　解压后打开 `Figme.app`。使用 Developer ID 签名，已通过 Apple 公证并装订公证票据。
-- **[Windows 0.20.5（x64）](https://github.com/cybershenyi/Figme/releases/download/v0.20.5/Figme-Windows-x64.zip)**　完整解压后运行 `Figme.exe`。Windows 版未签名。
+- **[Mac 0.20.6（Apple 芯片）](https://github.com/cybershenyi/Figme/releases/download/v0.20.6/Figme-macOS-arm64.zip)**　解压后打开 `Figme.app`。使用 Developer ID 签名，已通过 Apple 公证并装订公证票据。
+- **[Windows 0.20.6（x64）](https://github.com/cybershenyi/Figme/releases/download/v0.20.6/Figme-Windows-x64.zip)**　完整解压后运行 `Figme.exe`。Windows 版未签名。
 
 [查看更新日志和历史版本](https://github.com/cybershenyi/Figme/releases)
 

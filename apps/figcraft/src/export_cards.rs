@@ -92,24 +92,58 @@ pub fn show(ctx: &Context, frame: &eframe::Frame, app: &mut super::FigApp) {
             let preview = card.thumb.get().and_then(Option::as_ref);
             let r = Frame::window(&ctx.global_style())
                 .show(ui, |ui| {
-                    ui.set_width(350.);
+                    ui.set_width(318.);
+                    ui.spacing_mut().item_spacing = egui::vec2(10., 5.);
                     ui.horizontal(|ui| {
                         let name = p.file_name().unwrap_or_default().to_string_lossy();
-                        let (rect, _) = ui.allocate_exact_size(egui::vec2(108., 108.), Sense::hover());
                         let ext = p.extension().unwrap_or_default().to_string_lossy().to_uppercase();
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(72., 76.), Sense::hover());
+                        ui.painter().rect_filled(rect, 6., ui.visuals().faint_bg_color);
                         if let Some(t) = preview {
-                            let size = t.texture.size_vec2() * 0.5;
-                            ui.put(egui::Rect::from_center_size(rect.center(), size), egui::Image::new(&t.texture).fit_to_exact_size(size));
+                            let native = t.texture.size_vec2();
+                            let size = native * (66. / native.x).min(70. / native.y);
+                            ui.painter().image(
+                                t.texture.id(),
+                                egui::Rect::from_center_size(rect.center(), size),
+                                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
+                                egui::Color32::WHITE,
+                            );
                         } else {
-                            ui.painter().text(rect.center(), Align2::CENTER_CENTER, &ext, egui::FontId::proportional(18.), ui.visuals().text_color());
+                            ui.painter().text(rect.center(), Align2::CENTER_CENTER, &ext, egui::FontId::proportional(15.), ui.visuals().text_color());
                         }
                         ui.vertical(|ui| {
-                            ui.set_width(228.);
-                            let pages = preview.filter(|v| v.pages > 1).map(|v| format!(" · {} 页", v.pages)).unwrap_or_default();
-                            ui.strong(format!("已导出 · {ext}{pages}"));
-                            ui.add(Label::new(name.as_ref()).truncate().sense(Sense::hover())).on_hover_text(name.as_ref());
+                            ui.set_width(236.);
                             ui.horizontal(|ui| {
-                                ui.small(format!("{:.1} KB", card.size as f64 / 1024.));
+                                let mut title = name.to_string();
+                                let mut stem = p.file_stem().unwrap_or_default().to_string_lossy().chars().take(60).collect::<String>();
+                                let suffix = p.extension().map(|v| format!(".{}", v.to_string_lossy())).unwrap_or_default();
+                                while !stem.is_empty()
+                                    && ui.painter().layout_no_wrap(title.clone(), egui::FontId::proportional(14.), ui.visuals().text_color()).size().x
+                                        > 198.
+                                {
+                                    stem.pop();
+                                    title = format!("{stem}…{suffix}");
+                                }
+                                ui.add_sized(
+                                    [202., 21.],
+                                    Label::new(egui::RichText::new(title).size(14.).strong())
+                                        .halign(egui::Align::Min)
+                                        .truncate()
+                                        .sense(Sense::hover()),
+                                )
+                                .on_hover_text(name.as_ref());
+                                if ui.small_button("×").on_hover_text("关闭").clicked() {
+                                    keep = false;
+                                }
+                            });
+                            let pages = preview.filter(|v| v.pages > 1).map(|v| format!(" · {} 页", v.pages)).unwrap_or_default();
+                            let size = if card.size >= 1048576 {
+                                format!("{:.1} MB", card.size as f64 / 1048576.)
+                            } else {
+                                format!("{:.1} KB", card.size as f64 / 1024.)
+                            };
+                            ui.label(egui::RichText::new(format!("已导出 · {ext}{pages} · {size}")).size(12.).weak());
+                            ui.horizontal(|ui| {
                                 if ui.small_button("打开").clicked() {
                                     #[cfg(windows)]
                                     let program = "explorer.exe";
@@ -123,9 +157,6 @@ pub fn show(ctx: &Context, frame: &eframe::Frame, app: &mut super::FigApp) {
                                     && let Err(e) = super::services::reveal(p)
                                 {
                                     app.toast(e.to_string())
-                                }
-                                if ui.small_button("×").clicked() {
-                                    keep = false
                                 }
                             });
                         });
