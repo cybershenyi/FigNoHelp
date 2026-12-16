@@ -73,6 +73,7 @@ impl Section {
 /// The home screen's own state.
 #[derive(Default)]
 pub struct Home {
+    pub changelog: bool,
     pub section: Section,
     /// Searches known files and starter templates together from the home sidebar.
     pub file_query: String,
@@ -288,14 +289,27 @@ fn sidebar(app: &mut FigApp, ui: &mut Ui, t: &Tokens, left: Rect) {
         }
         y += 34.0;
     }
-    let pref_y = (left.max.y - 44.0).max(y + 12.0);
+    let pref_y = (left.max.y - 44.0).max(y + 52.0);
     // The favourites under them, down to Preferences.
-    let rest = Rect::from_min_max(pos2(left.min.x + 8.0, y + 14.0), pos2(left.max.x - 8.0, pref_y - 12.0));
+    let rest = Rect::from_min_max(pos2(left.min.x + 8.0, y + 14.0), pos2(left.max.x - 8.0, pref_y - 48.0));
     crate::home_projects::sidebar(app, ui, t, rest);
     if pref_y > y + 12.0 {
-        ui.painter().line_segment([pos2(left.min.x + 12.0, pref_y - 6.0), pos2(left.max.x - 12.0, pref_y - 6.0)], Stroke::new(1.0, t.border));
+        ui.painter().line_segment([pos2(left.min.x + 12.0, pref_y - 42.0), pos2(left.max.x - 12.0, pref_y - 42.0)], Stroke::new(1.0, t.border));
     }
     let r = Rect::from_min_size(pos2(left.min.x + 8.0, pref_y), vec2(SIDEBAR - 16.0, 32.0));
+    let log = r.translate(vec2(0.0, -36.0));
+    let button = ui.interact(log, ui.scope_id().with("home_changelog"), Sense::click());
+    let label = if crate::i18n::current_code().starts_with("zh") { "更新日志" } else { "What’s New" };
+    a11y::button(&button, label);
+    if app.ui.home_view.changelog || button.hovered() {
+        ui.painter().rect_filled(log, CornerRadius::same(5), if app.ui.home_view.changelog { t.selected_row } else { t.hover });
+    }
+    focus_ring(ui, t, log, &button, 5);
+    icons::paint(ui.painter(), Rect::from_min_size(pos2(log.min.x + 10.0, log.center().y - 8.0), vec2(16.0, 16.0)), Icon::Clock, t.icon);
+    ui.painter().text(pos2(log.min.x + 36.0, log.center().y), Align2::LEFT_CENTER, label, regular(12.0), t.text);
+    if button.clicked() {
+        app.ui.home_view.changelog = true;
+    }
     let mut resp = ui.interact(r, ui.scope_id().with("home_preferences"), Sense::click());
     let current = app.ui.preferences;
     a11y::button(&resp, tr("Preferences"));

@@ -1,16 +1,16 @@
-# <img src="assets/app-icon/figcraft-256.png" width="48" height="48" align="absmiddle" alt="Fig不求人大鹅图标"> Fig不求人 · FigNoHelp
+# <img src="assets/app-icon/figcraft-256.png" width="48" height="48" align="absmiddle" alt="Figme 大鹅图标"> Figme
 
-这是我做的「不求人系列」（NoHelp）里的设计工具。我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉了个分支，按自己的习惯改了改。0.20.1 是我做的第一个正式版。
+Figme 是我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉出来的分支，按自己的习惯改了改。
 
 起因很简单。我平时做完一组画板，想导出一份文字还能编辑的 PDF，得先把画板一张张导成 SVG，再用别的工具合并。来回折腾了不少次，干脆把这一步做到软件里了。
 
-## 0.20.4 这次改了什么
+## 0.20.5 这次改了什么
 
-- **访达里看封面**　Mac 上打开图标预览，就能看见 .figcraft 工程里的封面或首页。旧工程也能读，前提是保存时带了预览图。
-- **导出后看缩略图**　右上角会显示刚导出的文件。PDF 能看第一页和页数，图片和 SVG 也能预览。拖文件时从按下的位置开始，少一次跳动。
-- **中文不再整行重复**　给 Word 排版引擎补了中文备用字体，修复了部分文档导入后整行变成同一个字的问题。
-- **连续导入保留标记**　在同一份工程里接着导入，前面画板上的黄色提示会保留。开关仍在画布左上角。
-- **按需下载排版引擎**　第一次拖入 Word 时，电脑里没装 LibreOffice 才会询问。可以取消，确认后能看到下载进度。
+- **改名叫 Figme**　中英文系统都用这个名字，之前保存的 .figcraft 文件照常打开。
+- **欢迎页也能拖 PDF**　把 PDF 拖进欢迎页，直接新建一个设计文件。导入后，整组画板会居中显示。
+- **文件名不用重打**　新工程自动用 PDF 的名字，去掉末尾的 .pdf。在完全空白、没保存过的 Untitled 里也一样。已有内容的工程保留原名。
+- **黄色标记只在画布显示**　回到欢迎页就收起开关，切回工程还能接着看。
+- **随时看更新日志**　升级后第一次打开会弹出 What’s New。关掉后，在欢迎页左下角点「更新日志」就能再看，也能直接去 GitHub。
 
 ## Word 怎么导入
 
@@ -48,10 +48,10 @@
 
 ## 下载
 
-- **[Mac 0.20.4（Apple 芯片）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.4/FigNoHelp-macOS-arm64.zip)**　解压后打开 `FigNoHelp.app`，中文系统显示「Fig不求人」。使用 Developer ID 签名，已通过 Apple 公证并装订公证票据。
-- **[Windows 0.20.4（x64）](https://github.com/cybershenyi/FigNoHelp/releases/download/v0.20.4/FigNoHelp-Windows-x64.zip)**　完整解压后运行 `figcraft.exe`。Windows 版未签名。
+- **[Mac 0.20.5（Apple 芯片）](https://github.com/cybershenyi/Figme/releases/download/v0.20.5/Figme-macOS-arm64.zip)**　解压后打开 `Figme.app`。使用 Developer ID 签名，已通过 Apple 公证并装订公证票据。
+- **[Windows 0.20.5（x64）](https://github.com/cybershenyi/Figme/releases/download/v0.20.5/Figme-Windows-x64.zip)**　完整解压后运行 `Figme.exe`。Windows 版未签名。
 
-[查看更新日志和历史版本](https://github.com/cybershenyi/FigNoHelp/releases)
+[查看更新日志和历史版本](https://github.com/cybershenyi/Figme/releases)
 
 感谢 FigCraft 原作者和贡献者。
 

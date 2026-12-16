@@ -55,10 +55,10 @@ fn main() {
         if std::path::Path::new(ico).exists() {
             res.set_icon(ico);
         }
-        res.set("ProductName", if nightly { "FigCraft Nightly" } else { "FigCraft" })
-            .set("FileDescription", if nightly { "FigCraft Nightly interface design and prototyping" } else { "FigCraft" })
+        res.set("ProductName", if nightly { "FigCraft Nightly" } else { "Figme" })
+            .set("FileDescription", if nightly { "FigCraft Nightly interface design and prototyping" } else { "Figme" })
             .set("CompanyName", "ArtCraft")
-            .set("OriginalFilename", "figcraft.exe")
+            .set("OriginalFilename", if nightly { "figcraft.exe" } else { "Figme.exe" })
             .set("InternalName", "figcraft");
         if nightly {
             // The Launcher verifies the PE ProductVersion against the exact feed identity, not FileVersion.

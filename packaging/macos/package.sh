@@ -42,7 +42,7 @@ IDENTITY="${MACOS_SIGN_IDENTITY:--}"
 SHORT_VERSION="${VERSION%%-*}"
 WORK="$CARGO_TARGET_DIR/macos-package"
 APP="$WORK/FigCraft.app"
-if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then APP="$WORK/FigNoHelp.app"; fi
+if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then APP="$WORK/Figme.app"; fi
 DMG="$DIST/figcraft-$VERSION-macos-$ARCH.dmg"
 CLI_ZIP="$DIST/figcraft-cli-$VERSION-macos-$ARCH.zip"
 
@@ -144,7 +144,7 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" \
   "$HERE/Info.plist.in" >"$APP/Contents/Info.plist"
 EXECUTABLE="FigCraft"
 if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then
-  EXECUTABLE="FigNoHelp"
+  EXECUTABLE="Figme"
   ext="$APP/Contents/PlugIns/FigThumbnail.appex"
   bash "$HERE/thumbnail/build.sh" "$ext" "${ARCH/aarch64/arm64}" "$SHORT_VERSION"
   sign --options runtime --entitlements "$HERE/thumbnail/entitlements.plist" "$ext"
@@ -153,8 +153,7 @@ if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then
     plutil -replace "$key" -string "$EXECUTABLE" "$APP/Contents/Info.plist"
   done
   for lang in en zh-Hans zh-Hant; do
-    label="FigNoHelp"
-    if [[ "$lang" != en ]]; then label="Fig不求人"; fi
+    label="Figme"
     loc="$APP/Contents/Resources/$lang.lproj"
     mkdir -p "$loc"
     printf '"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' "$label" "$label" > "$loc/InfoPlist.strings"
@@ -183,7 +182,7 @@ fi
 if [[ "${FIGNOHELP_ZIP_ONLY:-0}" = 1 ]]; then
   "$APP/Contents/MacOS/$EXECUTABLE" --version | grep -F "$VERSION"
   "$APP/Contents/MacOS/figcraft-cli" --version | grep -F "$VERSION"
-  ditto -c -k --keepParent "$APP" "$DIST/FigNoHelp-macOS-arm64.zip"
+  ditto -c -k --keepParent "$APP" "$DIST/Figme-macOS-arm64.zip"
   exit 0
 fi
 

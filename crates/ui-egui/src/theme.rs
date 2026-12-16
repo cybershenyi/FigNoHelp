@@ -530,11 +530,7 @@ pub fn paint_wordmark(painter: &egui::Painter, left_center: egui::Pos2, size: f3
     let fig = painter.layout_no_wrap("Fig".into(), font.clone(), t.text);
     let fig_width = fig.size().x;
     painter.galley(egui::pos2(left_center.x, left_center.y - fig.size().y / 2.0), fig, t.text);
-    let (suffix, font) = match crate::channel::name() {
-        "Fig不求人" => ("不求人", regular(size)),
-        "FigNoHelp" => ("NoHelp", font),
-        _ => ("Craft", font),
-    };
+    let suffix = if crate::channel::is_nightly() { "Craft" } else { "me" };
     let suffix_rect = painter.text(egui::pos2(left_center.x + fig_width, left_center.y), egui::Align2::LEFT_CENTER, suffix, font, t.accent_text);
     if size == 16.0 {
         painter.text(

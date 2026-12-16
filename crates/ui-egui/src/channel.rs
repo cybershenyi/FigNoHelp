@@ -31,16 +31,8 @@ pub fn is_nightly() -> bool {
     channel().nightly
 }
 
-/// The app's name: the window title, About and the launcher's dialog say "FigCraft Nightly" for
-/// the Nightly build, so a window is never mistaken for the stable app's.
-pub fn set_system_brand(language: Option<&str>) {
-    let chinese = language.is_some_and(|s| s.to_ascii_lowercase().starts_with("zh"));
-    let _ = BRAND.set(if chinese { "Fig不求人" } else { "FigNoHelp" });
-}
-static BRAND: OnceLock<&'static str> = OnceLock::new();
-
 pub fn name() -> &'static str {
-    if is_nightly() { "FigCraft Nightly" } else { BRAND.get().copied().unwrap_or("FigCraft") }
+    if is_nightly() { "FigCraft Nightly" } else { "Figme" }
 }
 
 /// The commit this Nightly was built from, for its About window and a bug report.
@@ -71,7 +63,7 @@ mod tests {
     fn without_an_installed_identity_the_app_is_the_stable_one() {
         // The other tests and the web build never install an identity.
         assert!(!is_nightly());
-        assert_eq!(name(), "FigCraft");
+        assert_eq!(name(), "Figme");
         assert_eq!(version(), crate::dialogs::VERSION);
     }
 }

@@ -263,6 +263,9 @@ fn keep(app: &mut FigApp, mut report: Report) {
 }
 
 pub fn show(app: &mut FigApp, ctx: &egui::Context) {
+    if app.ui.home || !app.has_files() {
+        return;
+    }
     highlights(app, ctx);
     // The report goes with its document.
     if app.ui.import_report.as_ref().is_some_and(|r| !app.session.docs.iter().any(|d| d.uid == r.uid)) {

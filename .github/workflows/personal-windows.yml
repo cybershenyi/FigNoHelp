@@ -40,19 +40,20 @@ jobs:
           restore-keys: personal-win-${{ hashFiles('Cargo.lock') }}-
       - run: cargo build --locked --release -j 4 -p figcraft -p figcraft-cli
       - run: |
-          mkdir FigCraft
-          Copy-Item target/release/figcraft.exe,target/release/figcraft-cli.exe,LICENSE-APACHE,LICENSE-MIT,NOTICE,ATTRIBUTION.md FigCraft
-          ./FigCraft/figcraft.exe --version
-          ./FigCraft/figcraft-cli.exe --version
-          ./FigCraft/figcraft-cli.exe commands > commands.json
+          mkdir Figme
+          Copy-Item target/release/figcraft.exe Figme/Figme.exe
+          Copy-Item target/release/figcraft-cli.exe,LICENSE-APACHE,LICENSE-MIT,NOTICE,ATTRIBUTION.md Figme
+          ./Figme/Figme.exe --version
+          ./Figme/figcraft-cli.exe --version
+          ./Figme/figcraft-cli.exe commands > commands.json
           if ($LASTEXITCODE -ne 0) { throw "CLI smoke test" }
           Get-ChildItem font-source -Recurse -File -Include OFL*,LICENSE*,NOTICE* | ForEach-Object {
-            $file = Join-Path FigCraft $_.FullName.Substring($pwd.Path.Length+1)
+            $file = Join-Path Figme $_.FullName.Substring($pwd.Path.Length+1)
             New-Item -Force -ItemType Directory (Split-Path $file) | Out-Null
             Copy-Item $_.FullName $file
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: FigCraft-Windows-x64
-          path: FigCraft/
+          name: Figme-Windows-x64
+          path: Figme/
           retention-days: 5

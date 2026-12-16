@@ -136,6 +136,12 @@ impl FigApp {
 
     /// What follows a user's command that worked: the import report, missing fonts, a retry offer.
     fn user_ran(&mut self, id: &str, params: Value, result: &Value) {
+        if result.get("pdfLocations").is_some()
+            && params["path"].as_str().or_else(|| params["name"].as_str()).is_some_and(|p| p.to_ascii_lowercase().ends_with(".pdf"))
+            && let Ok(ds) = self.session.ds_mut()
+        {
+            ds.fit_selection_when_sized = ds.zoom_to_selection();
+        }
         import_report::capture(self, id, &params, result);
         missing_fonts::check_later(self, id, Some(result));
         if result.get("retryWithHigherFigLimits").and_then(Value::as_bool) == Some(true) {

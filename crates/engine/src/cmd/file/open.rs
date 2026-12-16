@@ -113,6 +113,33 @@ pub(super) fn open_recent(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 pub(crate) fn open(s: &mut Session, p: &Value) -> Result<Value> {
+    #[cfg(any(windows, target_os = "macos"))]
+    if let Some(source) = string(p, "path").or_else(|| string(p, "name"))
+        && ext(&source) == "pdf"
+    {
+        // A PDF opens as an unsaved design. Never let Save overwrite the source.
+        let previous = s.active;
+        let mut args = json!({"x":0, "y":0});
+        if p.get("path").and_then(Value::as_str).is_some() {
+            crate::file_access::allow(&source, crate::file_access::Access::Read)?;
+            args["path"] = json!(&source);
+        } else {
+            args["name"] = json!(&source);
+            args["data"] = p["data"].clone();
+        }
+        super::new_file(s, &json!({"name":file_stem(&source)}), FileKind::Design)?;
+        return match import(s, &args) {
+            Ok(mut result) => {
+                result["index"] = json!(s.active);
+                Ok(result)
+            }
+            Err(error) => {
+                s.docs.pop();
+                s.active = previous;
+                Err(error)
+            }
+        };
+    }
     let variables = variables_param("file.open", p, false)?;
     if string(p, "path").is_none()
         && let Some(d) = string(p, "data")
@@ -453,7 +480,19 @@ pub(super) fn import(s: &mut Session, p: &Value) -> Result<Value> {
             super::pdf_import::import(s,&pdf,&file_stem(&name),x.unwrap_or(center.0),y.unwrap_or(center.1))
         }
         #[cfg(any(windows,target_os="macos"))]
-        "pdf" => super::pdf_import::import(s, &bytes, &file_stem(&name), x.unwrap_or(center.0), y.unwrap_or(center.1)),
+        "pdf" => {
+            let ds = s.ds()?;
+            let rename = ds.path.is_none() && ds.doc.kind == FileKind::Design
+                && ds.doc.name.trim().eq_ignore_ascii_case("untitled")
+                && ds.doc.pages.len() == 1
+                && ds.doc.nodes().all(|n| matches!(&n.kind, NodeKind::Page { .. }));
+            let stem = file_stem(&name);
+            let result = super::pdf_import::import(s, &bytes, &stem, x.unwrap_or(center.0), y.unwrap_or(center.1))?;
+            if rename && !stem.trim().is_empty() {
+                s.doc_mut()?.name = stem;
+            }
+            Ok(result)
+        }
         "csv" => crate::board_table::import_csv(s, &bytes, p),
         "svg" => {
             let doc = s.doc_mut()?;

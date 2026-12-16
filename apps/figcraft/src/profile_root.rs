@@ -16,7 +16,7 @@ pub const FORBIDDEN_ENV_VARS: &[&str] = &["FIGCRAFT_CONFIG_DIR"];
 pub const PORTABLE_MARKERS: &[&str] = &["portable"];
 pub const FOLDER_ONLY_ENTRIES: &[&str] = &["Recovery", "Plugins", "Fonts", "logs"];
 /// The FigCraft executables a portable copy holds beside its marker.
-const PORTABLE_EXES: &[&str] = &["figcraft.exe", "figcraft", "FigCraft.app"];
+const PORTABLE_EXES: &[&str] = &["figcraft.exe", "figcraft", "FigCraft.app", "Figme.exe", "Figme.app"];
 
 /// The portable FigCraft copy that profile root `root` would lie in: the folder itself or an
 /// ancestor, as given or as its existing part resolves, holding the `portable` marker beside a

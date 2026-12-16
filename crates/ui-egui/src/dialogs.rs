@@ -256,6 +256,9 @@ pub(crate) fn open(u: &crate::UiState) -> bool {
 pub fn show(app: &mut FigApp, ctx: &Context) {
     // Dropped files waiting to open: their card, then (once it has shown) the files.
     crate::pending_open::pending_opens(app, ctx);
+    if app.ui.home_view.changelog {
+        show_changelog(ctx, &mut app.ui.home_view.changelog);
+    }
     crate::import_report::show(app, ctx);
     crate::missing_fonts::show(app, ctx);
     crate::sampled_color::show(app, ctx);
@@ -263,12 +266,8 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     let t = Tokens::get(ctx);
     if app.ui.about {
         let mut open = true;
-        let title = match crate::channel::name() {
-            "Fig不求人" => "关于 Fig不求人",
-            "FigNoHelp" => "About FigNoHelp",
-            _ => tr("About FigCraft"),
-        };
-        window(title, ctx).open(&mut open).show(ctx, |ui| {
+        let title = format!("{} {}", tr("About"), crate::channel::name());
+        window(&title, ctx).open(&mut open).show(ctx, |ui| {
             ui.set_width(ABOUT_WIDTH);
             tab_strip(ui, &t, &AboutTab::ALL, AboutTab::label, &mut app.ui.about_tab);
             ui.add_space(12.0);
@@ -679,4 +678,26 @@ mod find_window_tests {
             assert_eq!(f.results.len(), 2, "the list outlives the page change");
         }
     }
+}
+
+fn show_changelog(ctx: &Context, open: &mut bool) {
+    let zh = crate::i18n::current_code().starts_with("zh");
+    let title = if zh { "What’s New · 更新日志" } else { "What’s New · Figme" };
+    floating(title, ctx).default_width(440.0).open(open).show(ctx, |ui| {
+        ui.hyperlink_to(if zh { "在 GitHub 查看所有版本 ↗" } else { "All releases on GitHub ↗" },
+            "https://github.com/cybershenyi/Figme/releases");
+        ui.separator();
+        egui::ScrollArea::vertical().max_height((ctx.content_rect().height() * 0.60).min(480.0)).show(ui, |ui| {
+            for line in include_str!("../../../CHANGELOG.md").lines() {
+                if let Some(version) = line.strip_prefix("## ") {
+                    ui.add_space(8.0);
+                    ui.heading(format!("Figme {version}"));
+                } else if let Some((topic, detail)) = line.strip_prefix("- **").and_then(|s| s.split_once("**")) {
+                    ui.add_space(6.0);
+                    ui.strong(topic);
+                    ui.label(detail.trim());
+                }
+            }
+        });
+    });
 }
