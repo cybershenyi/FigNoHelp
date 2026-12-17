@@ -1,0 +1,94 @@
+//! Keep file-system and process queries off the UI thread.
+use crate::{
+    FigApp,
+    a11y::Tip,
+    theme::{Tokens, regular},
+};
+use egui::{Align2, Rect, Sense, Ui};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+pub fn width(rect: Rect) -> f32 {
+    if rect.width() >= 900. && !cfg!(target_arch = "wasm32") { 202. } else { 0. }
+}
+#[derive(Default)]
+struct Sample {
+    started: Option<Instant>,
+    busy: bool,
+    path: Option<String>,
+    size: Option<u64>,
+    rss: Option<u64>,
+}
+#[cfg(target_os = "macos")]
+fn rss() -> Option<u64> {
+    let out = std::process::Command::new("/bin/ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output().ok()?;
+    std::str::from_utf8(&out.stdout).ok()?.trim().parse::<u64>().ok()?.checked_mul(1024)
+}
+#[cfg(not(target_os = "macos"))]
+fn rss() -> Option<u64> {
+    None
+}
+fn units(n: u64) -> String {
+    if n >= 1 << 30 {
+        format!("{:.2} GB", n as f64 / 1073741824.)
+    } else if n >= 1 << 20 {
+        format!("{:.1} MB", n as f64 / 1048576.)
+    } else {
+        format!("{} KB", n.div_ceil(1024))
+    }
+}
+pub fn draw(app: &FigApp, ui: &mut Ui, r: Rect, t: &Tokens) {
+    let current = app.session.ds().ok().and_then(|ds| ds.path.clone());
+    let id = ui.scope_id().with("stats");
+    let state = ui.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Sample>>>(id).clone());
+    let Ok(mut data) = state.lock() else { return };
+    let period = Duration::from_secs(3);
+    if !data.busy && (data.path != current || data.started.is_none_or(|x| x.elapsed() >= period)) {
+        data.started = Some(Instant::now());
+        data.busy = true;
+        let slot = state.clone();
+        let path = current.clone();
+        let ctx = ui.ctx().clone();
+        if std::thread::Builder::new()
+            .name("figme-usage".into())
+            .spawn(move || {
+                let size = path.as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());
+                let memory = rss();
+                if let Ok(mut data) = slot.lock() {
+                    data.path = path;
+                    data.size = size;
+                    data.rss = memory;
+                    data.busy = false;
+                }
+                ctx.request_repaint();
+            })
+            .is_err()
+        {
+            data.busy = false;
+        }
+    }
+    ui.ctx().request_repaint_after(period);
+    let zh = crate::i18n::current_code().starts_with("zh");
+    let mut label = String::new();
+    if !app.ui.home && app.session.ds().is_ok() {
+        let size = if current.is_none() {
+            if zh { "未保存".into() } else { "Unsaved".into() }
+        } else if data.path == current {
+            data.size.map(units).unwrap_or_else(|| "—".into())
+        } else {
+            "…".into()
+        };
+        label = format!("{} {}    ", if zh { "文件" } else { "File" }, size);
+    }
+    if let Some(n) = data.rss {
+        label.push_str(&format!("RAM {}", units(n)))
+    }
+    drop(data);
+    ui.painter().with_clip_rect(r).text(r.right_center(), Align2::RIGHT_CENTER, label, regular(11.), t.text_secondary);
+    ui.interact(r, id, Sense::hover()).tip(if zh {
+        "文件为上次保存的大小，RAM 为 Figme 进程的常驻内存"
+    } else {
+        "Last saved file size and Figme resident memory"
+    });
+}

@@ -155,7 +155,7 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
             })
             .collect();
         // Leave the new-tab button, bell, theme toggle, window controls and a draggable gap free.
-        let room = (rect.max.x - end_w - 70.0 - x - 34.0 - BELL_ROOM - QUICK_ROOM).max(0.0);
+        let room = (rect.max.x - end_w - 70.0 - x - 34.0 - BELL_ROOM - QUICK_ROOM - crate::usage::width(rect)).max(0.0);
         let present_pref: Vec<f32> = app.ui.presents.iter().map(present_tab_width).collect();
         let present_on = app.ui.present.as_ref().and(app.ui.present_active);
         let active_present = present_on.and_then(|id| app.ui.presents.iter().position(|p| p.id == id));
@@ -419,8 +419,13 @@ fn strip_end(app: &mut FigApp, ui: &mut Ui, t: &Tokens, rect: Rect, x: f32, end_
             }
         }
     });
+    let stats_w = crate::usage::width(rect);
+    let stats = flip(Rect::from_min_size(pos2(right - 166. - stats_w, y - 15.), vec2((stats_w - 10.).max(0.), 30.)));
+    if stats_w > 0. && right - 166. - stats_w > x + 40. {
+        crate::usage::draw(app, ui, stats, t);
+    }
     if app.ui.title_bar != TitleBar::Native {
-        let (from, to) = if rtl { (lang.max.x, nr.min.x) } else { (nr.max.x, lang.min.x) };
+        let (from, to) = if rtl { (stats.max.x, nr.min.x) } else { (nr.max.x, stats.min.x) };
         drag_free_space(ui, rect, from, to);
     }
 }

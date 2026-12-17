@@ -292,7 +292,7 @@ impl Session {
         // Text put into an instance's slot is part of the step, as the slot takes it as its own
         // content: an empty one left behind then puts the slot back as it was.
         let in_slot = crate::components::slot_scope(&doc, parent).is_some_and(|s| crate::components::owning_instance(&doc, s).is_some());
-        if in_slot {
+        if in_slot || self.recording.as_ref().is_some_and(|r| !r.paused) {
             self.begin_interaction(ToolId::Text.label())?;
         }
         let ds = self.ds_mut()?;

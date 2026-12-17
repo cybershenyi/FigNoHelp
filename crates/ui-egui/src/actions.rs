@@ -43,6 +43,7 @@ pub(crate) struct Panel {
     delete: bool,
     notice: String,
     dirty: bool,
+    folded: bool,
 }
 fn path() -> std::io::Result<PathBuf> {
     let base = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or(std::io::ErrorKind::NotFound)?;
@@ -84,8 +85,10 @@ fn play(app: &mut FigApp, i: usize) {
     let a = &app.ui.actions.list[i];
     let msg = match a.tape.play(&mut app.session, &a.name) {
         Ok(()) => format!("已播放「{}」", a.name),
+        Err(figcraft_engine::EngineError::BadParams { msg, .. }) => format!("播放已取消，{msg}"),
         Err(e) => format!("播放已取消，{e}"),
     };
+    app.ui.actions.notice = if msg.starts_with("播放已取消") { msg.clone() } else { String::new() };
     app.handle_ui_requests();
     app.toast(msg);
 }
@@ -126,6 +129,7 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.strong("我的动作");
             if ui.add_enabled(!recording, egui::Button::new("＋ 新建")).clicked() {
+                panel.folded = false;
                 panel.selected = panel.list.len();
                 panel.list.push(Action { name: format!("动作 {}", panel.selected + 1), ..Default::default() });
                 panel.delete = false;
@@ -145,13 +149,36 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
             ui.add_enabled_ui(!recording, |ui| {
                 for (i, a) in panel.list.iter().enumerate() {
                     let hot = if a.shortcut.f == 0 { String::new() } else { a.shortcut.label() };
-                    if ui.selectable_value(&mut panel.selected, i, format!("{}   {}", a.name, hot)).clicked() {
-                        panel.delete = false;
-                        panel.notice.clear()
-                    }
+                    ui.push_id(i, |ui| {
+                        ui.horizontal(|ui| {
+                            let expanded = i == panel.selected && !panel.folded;
+                            if ui.small_button(if expanded { "▼" } else { "▶" }).clicked()
+                                || ui
+                                    .selectable_label(
+                                        i == panel.selected,
+                                        crate::widgets::elide_font(ui, &a.name, (ui.available_width() - 90.).max(40.), crate::theme::regular(11.)),
+                                    )
+                                    .clicked()
+                            {
+                                panel.selected = i;
+                                panel.folded = expanded;
+                                panel.delete = false;
+                                panel.notice.clear();
+                            }
+                            if !hot.is_empty() {
+                                ui.small(hot);
+                            }
+                            if !expanded && ui.add_enabled(!a.tape.steps.is_empty(), egui::Button::new("播放")).clicked() {
+                                run = Some(i)
+                            }
+                        })
+                    });
                 }
             });
         });
+        if panel.folded && !recording {
+            return;
+        }
         ui.separator();
         let i = panel.selected;
         let a = &mut panel.list[i];
@@ -176,8 +203,12 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
             if stop {
                 let tape = app.session.recording.take().unwrap();
                 if !tape.steps.is_empty() {
+                    panel.folded = true;
                     panel.list[i].tape = tape;
-                    panel.save()
+                    panel.save();
+                    return;
+                } else {
+                    panel.notice = tape.warning.unwrap_or_else(|| "没有录到步骤，已保留原动作".into());
                 }
             }
         } else {
@@ -240,12 +271,16 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
         let tape = app.session.recording.as_ref().unwrap_or(&panel.list[i].tape);
         ui.separator();
         ui.strong(format!("步骤 · {}", tape.steps.len()));
-        if let Some(w) = &tape.warning {
+        if let Some(w) = &tape.warning
+            && w != "未录入 file.refresh"
+        {
             ui.label(w);
         }
         egui::ScrollArea::vertical().id_salt("action_steps").stick_to_bottom(recording).show(ui, |ui| {
             for (n, s) in tape.steps.iter().enumerate() {
-                let name = if matches!(s.command.as_str(), "fill.set" | "stroke.set") && s.args["visible"].is_boolean() {
+                let name = if s.command == "node.create" {
+                    format!("新建图层 {}", s.args["name"].as_str().unwrap_or(""))
+                } else if matches!(s.command.as_str(), "fill.set" | "stroke.set") && s.args["visible"].is_boolean() {
                     format!(
                         "{}第 {} 项{}",
                         if s.args["visible"] == true { "显示" } else { "隐藏" },

@@ -188,8 +188,10 @@ impl Session {
         let (uid, page) = (ds.uid, ds.page);
         ds.revision += 1;
         if !Arc::ptr_eq(&it.doc, &ds.doc) && *it.doc != *ds.doc {
-            if let Some(tape) = &mut self.recording {
-                if let Some((dx, dy)) = it.moved_by {
+            if let Some(tape) = &mut self.recording && !tape.paused {
+                if let [id] = ds.selection.as_slice() && it.doc.node(*id).is_none() && let Some(n) = ds.doc.node(*id) {
+                    tape.created(n);
+                } else if let Some((dx, dy)) = it.moved_by {
                     tape.capture("transform.move", &json!({"dx":dx,"dy":dy}), &it.doc, it.selection.clone(), it.selection.clone());
                 } else {
                     tape.gesture(&it.doc, &ds.doc, &it.selection, &it.label);

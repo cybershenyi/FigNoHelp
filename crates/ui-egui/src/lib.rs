@@ -48,6 +48,7 @@ pub mod present;
 pub(crate) mod rename_layers;
 pub mod restore;
 mod actions;
+mod usage;
 pub mod shortcuts;
 pub mod tabs;
 pub mod theme;

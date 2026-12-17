@@ -1,5 +1,6 @@
 //! Local actions store command arguments and selection slots, never screen coordinates.
 use crate::{Document, NodeId, Result, Session, bad, find_command, params};
+use figcraft_doc::{Node, NodeGuid, NodeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -21,6 +22,22 @@ pub struct Step {
     input: Vec<NodeId>,
     names: Vec<String>,
     output: Vec<NodeId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    template: Option<Box<Node>>,
+}
+fn can_create(n: &Node) -> bool {
+    !(!n.children.is_empty()
+        || !matches!(
+            n.kind,
+            NodeKind::Text(_)
+                | NodeKind::Rectangle
+                | NodeKind::Ellipse { .. }
+                | NodeKind::Frame
+                | NodeKind::Vector { .. }
+                | NodeKind::Line
+                | NodeKind::Polygon { .. }
+                | NodeKind::Star { .. }
+        ))
 }
 fn allowed(id: &str) -> bool {
     !matches!(
@@ -47,7 +64,7 @@ fn allowed(id: &str) -> bool {
 }
 impl Tape {
     pub(crate) fn capture(&mut self, id: &str, args: &Value, doc: &Document, input: Vec<NodeId>, output: Vec<NodeId>) {
-        if self.paused {
+        if self.paused || id == "file.refresh" {
             return;
         }
         if !allowed(id) || args.to_string().len() > 256 * 1024 {
@@ -57,7 +74,21 @@ impl Tape {
             return;
         }
         let names = input.iter().map(|n| doc.node(*n).map(|n| n.name.clone()).unwrap_or_default()).collect();
-        self.steps.push(Step { command: id.into(), args: args.clone(), input, names, output });
+        self.steps.push(Step { command: id.into(), args: args.clone(), input, names, output, template: None });
+    }
+    pub(crate) fn created(&mut self, n: &Node) {
+        if !can_create(n) {
+            self.warning = Some("当前图层无法完整录制".into());
+            return;
+        }
+        self.steps.push(Step {
+            command: "node.create".into(),
+            args: json!({"name":n.name,"type":n.kind.type_name()}),
+            input: vec![],
+            names: vec![],
+            output: vec![n.id],
+            template: Some(Box::new(n.clone())),
+        });
     }
     pub(crate) fn gesture(&mut self, before: &Document, after: &Document, ids: &[NodeId], label: &str) {
         if self.paused {
@@ -110,7 +141,29 @@ impl Tape {
             return Err(bad("action", "请先停止录制并选择有步骤的动作"));
         }
         let mut map = HashMap::new();
+        if s.ds()?.interaction.is_some() {
+            return Err(bad("action", "请先完成当前编辑"));
+        }
         let initial = s.selection();
+        let root = match initial.as_slice() {
+            [n] if matches!(s.doc()?.get(*n)?.kind, NodeKind::Frame) => *n,
+            [n, ..] => s.doc()?.get(*n)?.parent.unwrap_or(s.page()?),
+            _ => s.page()?,
+        };
+        // A user can explicitly bind all external targets by selecting them in recording order.
+        let mut slots = Vec::new();
+        let mut known = std::collections::HashSet::new();
+        for step in &self.steps {
+            for &n in &step.input {
+                if known.insert(n) {
+                    slots.push(n)
+                }
+            }
+            known.extend(step.output.iter().copied());
+        }
+        if initial.len() == slots.len() {
+            map.extend(slots.iter().copied().zip(initial.iter().copied()));
+        }
         let mut first = true;
         s.grouped(label, |s| {
             for (i, step) in self.steps.iter().enumerate() {
@@ -118,6 +171,29 @@ impl Tape {
                     let id = &step.command;
                     if !allowed(id) {
                         return Err(bad("action", "无法回放此操作"));
+                    }
+                    if let Some(node) = &step.template {
+                        if !can_create(node) || step.output != [node.id] || id != "node.create" {
+                            return Err(bad("action", "无法创建该图层"));
+                        }
+                        let parent = node.parent.and_then(|n| map.get(&n).copied()).unwrap_or(root);
+                        let mut copy = (**node).clone();
+                        copy.guid = NodeGuid::fresh();
+                        s.begin_interaction("Create layer")?;
+                        let result = s.preview(|doc, sel| {
+                            copy.id = doc.alloc_id();
+                            let target = doc.insert(copy, parent, None)?;
+                            *sel = vec![target];
+                            Ok(())
+                        });
+                        if let Err(e) = result {
+                            s.cancel_interaction()?;
+                            return Err(e);
+                        }
+                        s.commit_interaction()?;
+                        let target = *s.selection().first().ok_or_else(|| bad("action", "新建图层失败"))?;
+                        map.insert(node.id, target);
+                        return Ok(());
                     }
                     let mut selected = vec![];
                     if first && map.is_empty() && !step.input.is_empty() {
@@ -130,7 +206,6 @@ impl Tape {
                     for (old, name) in step.input.iter().zip(&step.names) {
                         let doc = s.doc()?;
                         if !map.contains_key(old) {
-                            let root = initial.first().and_then(|n| doc.node(*n)?.parent).unwrap_or(s.page()?);
                             let mut matches = doc.subtree(root).into_iter().filter(|&n| doc.node(n).is_some_and(|v| v.name == *name));
                             let target = matches
                                 .next()
@@ -144,10 +219,18 @@ impl Tape {
                         }
                         selected.push(target);
                     }
+                    if id == "text.set" && selected.iter().any(|n| s.doc().ok().and_then(|d| d.node(*n)).is_none_or(|n| n.kind.text().is_none())) {
+                        return Err(bad("action", "请选中可编辑的文字图层。旧版漏录新建步骤的动作需要重录。"));
+                    }
                     if !selected.is_empty() {
                         s.set_selection(selected.clone())
                     }
                     let mut p = step.args.clone();
+                    if (id.ends_with(".create") || id.starts_with("shape."))
+                        && let Some(old) = p.get("parent").and_then(params::id_of)
+                    {
+                        map.entry(old).or_insert(root);
+                    }
                     let remap = |v: &mut Value| -> Result<()> {
                         let n = params::id_of(v).and_then(|k| map.get(&k)).ok_or_else(|| bad("action", "无法确定目标图层"))?;
                         *v = json!(n);
@@ -182,7 +265,13 @@ impl Tape {
                     }
                     Ok(())
                 })();
-                result.map_err(|e| bad("action", format!("第 {} 步 {}，{e}", i + 1, step.command)))?;
+                result.map_err(|e| {
+                    let detail = match e {
+                        crate::EngineError::BadParams { msg, .. } => msg,
+                        other => other.to_string(),
+                    };
+                    bad("action", format!("第 {} 步，{detail}", i + 1))
+                })?;
             }
             Ok(())
         })
