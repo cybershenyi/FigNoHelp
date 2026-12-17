@@ -81,6 +81,9 @@ pub enum PdfError {
     TooLarge(f64, f64),
     #[error("PDF writer: {0}")]
     Write(String),
+    /// The file's repeats would make too many layers to write.
+    #[error("{0}")]
+    Repeats(String),
 }
 
 impl From<craft_pdf::write::WriteError> for PdfError {
@@ -123,6 +126,9 @@ fn export_checked(
     compact: bool,
     omit_meta: bool,
 ) -> Result<Vec<u8>, PdfError> {
+    // Repeats are written as the layers Apply repeat makes, so every copy draws as on the canvas.
+    let applied = doc.with_repeats_applied(&groups.concat()).map_err(|e| PdfError::Repeats(e.to_string()))?;
+    let doc = &*applied;
     // All pages are checked before bounds, raster fallbacks or PDF writing start.
     for group in groups {
         figcraft_render::check_export_depth(doc, group)?;
@@ -331,5 +337,7 @@ mod pattern_depth_tests;
 mod plus_darker_tests;
 #[cfg(test)]
 mod print_tests;
+#[cfg(test)]
+mod repeat_tests;
 #[cfg(test)]
 mod tests;
