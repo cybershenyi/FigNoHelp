@@ -531,6 +531,7 @@ pub fn run_binding(app: &mut FigApp, id: &str) {
 }
 
 fn key_event(app: &mut FigApp, key: Key, physical: Option<Key>, m: Modifiers, repeat: bool, now: f64, ctx: &Context) -> bool {
+    if crate::actions::capture_key(app,key,m,repeat) { return true; }
     // The stamp wheel takes every key while it is open (its own: the arrows, Enter, Escape).
     if crate::stamp_wheel::open(app) {
         return true;

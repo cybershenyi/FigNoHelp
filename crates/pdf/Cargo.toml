@@ -9,7 +9,9 @@ description = "FigCraft PDF export (krilla): vector shapes, gradients, embedded 
 workspace = true
 
 [dependencies]
-craft-pdf = { workspace = true, features = ["write"] }
+serde_json.workspace = true
+roxmltree = "0.21"
+craft-pdf = { workspace = true, features = ["write", "read"] }
 figcraft-geom = { workspace = true }
 figcraft-color = { workspace = true }
 figcraft-doc = { workspace = true }

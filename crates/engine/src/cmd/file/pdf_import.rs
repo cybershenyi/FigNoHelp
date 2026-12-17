@@ -533,7 +533,7 @@ impl<'a> Device<'a> for Page {
     }
 }
 
-pub(super) fn import(s: &mut Session, bytes: &[u8], stem: &str, mut x: f64, y: f64) -> Result<Value> {
+pub(super) fn import(s: &mut Session, bytes: &[u8], stem: &str, preserve: bool, mut x: f64, y: f64) -> Result<Value> {
     let err = |e: String| EngineError::Other(format!("PDF 导入失败 · {e}"));
     if bytes.len() > 128 * 1024 * 1024 {
         return Err(err("文件超过 128 MB".into()));
@@ -542,6 +542,7 @@ pub(super) fn import(s: &mut Session, bytes: &[u8], stem: &str, mut x: f64, y: f
     if !(1..=100).contains(&input.pages().len()) {
         return Err(err("每次可导入 1 到 100 页".into()));
     }
+    let source = if preserve { figcraft_pdf::source_info::read(&input) } else { None };
     let cache = pdf::InterpreterCache::new();
     let parent = s.page()?;
     let mut doc = s.doc()?.clone();
@@ -667,6 +668,9 @@ pub(super) fn import(s: &mut Session, bytes: &[u8], stem: &str, mut x: f64, y: f
         } else {
             id
         };
+        if let Some(raw) = &source && let Some(n) = doc.node_mut(sheet) {
+            n.plugin_data.insert(figcraft_pdf::source_info::KEY.into(), raw.clone());
+        }
         for (reason, r) in dev.marks {
             let r = r.intersect(Rect::new(0., 0., w, h));
             if r.is_zero_area() {

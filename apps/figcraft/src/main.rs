@@ -463,6 +463,15 @@ fn main() -> eframe::Result {
             }
         }
     };
+    // Optional app-local font for separately licensed installations.
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let font = if cfg!(target_os = "macos") { dir.join("../Resources/SimSun.ttf") } else { dir.join("SimSun.ttf") };
+        if let Ok(bytes) = std::fs::read(font) {
+            figcraft_text::load_font_bytes(bytes);
+        }
+    }
     let fonts_wake = wake(&ctx_slot);
     std::thread::spawn(move || {
         figcraft_text::scan_system_fonts();
@@ -550,6 +559,11 @@ fn main() -> eframe::Result {
     let mut failed_open = None;
     // The windows and tabs from last time; preferences kept before windows were have only the
     // open files.
+    // Restore the previous normal bounds on every monitor, never a full-screen Space.
+    for window in &mut session.prefs.session.windows {
+        window.fullscreen = false;
+        window.maximized = false;
+    }
     let saved_main = session.prefs.session.windows.first().cloned();
     let before: Vec<u64> = session.docs.iter().map(|d| d.uid).collect();
     let start = if saved_main.is_some() {

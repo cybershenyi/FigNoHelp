@@ -38,6 +38,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod draw;
+pub mod source_info;
 mod plus_darker;
 pub mod print;
 mod raster;
@@ -244,7 +245,9 @@ fn write_inner(
     } else {
         krilla::Document::new_with(krilla::SerializeSettings { xmp_metadata: !omit_meta, ..Default::default() })
     };
-    if !omit_meta {
+    if !omit_meta && editable && let Some(fields)=source_info::common(doc,&pages.iter().flat_map(|p|p.0.iter().copied()).collect::<Vec<_>>()){
+        pdf.set_metadata(source_info::metadata(fields));
+    } else if !omit_meta {
         let mut meta = krilla::metadata::Metadata::new().creator("FigCraft".into()).producer("FigCraft".into());
         if let Some(t) = opts.title.as_ref().filter(|t| !t.trim().is_empty()) {
             meta = meta.title(t.clone());

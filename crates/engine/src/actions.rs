@@ -63,6 +63,22 @@ fn allowed(id: &str) -> bool {
         && (find_command(id).is_some_and(|c| c.history) || id == "edit.copy")
 }
 impl Tape {
+    /// Refuse to silently rebind a later operation to an unrelated layer.
+    pub fn remove_step(&mut self, index: usize) -> std::result::Result<(), String> {
+        let step = self.steps.get(index).ok_or("步骤不存在")?;
+        for id in step.output.iter().filter(|id| !step.input.contains(id)) {
+            if let Some((later, _)) = self.steps.iter().enumerate().skip(index + 1).find(|(_, s)| {
+                s.input.contains(id)
+                    || s.template.as_ref().and_then(|n| n.parent) == Some(*id)
+                    || s.args.get("parent").and_then(params::id_of) == Some(*id)
+            }) {
+                return Err(format!("第 {} 步还要用到这个图层，请先删除第 {} 步", later + 1, later + 1));
+            }
+        }
+        self.steps.remove(index);
+        Ok(())
+    }
+
     pub(crate) fn capture(&mut self, id: &str, args: &Value, doc: &Document, input: Vec<NodeId>, output: Vec<NodeId>) {
         if self.paused || id == "file.refresh" {
             return;

@@ -141,6 +141,7 @@ pub use prefs::{
     UiRequest, WhenAppClosed, agents_consent, clamp_ui_scale, parse_accent,
 };
 pub use session::Forward;
+pub use figcraft_pdf::source_info;
 pub use view_state::ViewState;
 
 /// The editing session: open documents, the current tool, clipboard and prefs.

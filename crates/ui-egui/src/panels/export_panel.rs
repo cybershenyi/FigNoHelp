@@ -150,13 +150,30 @@ fn merged_pdf(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
     }
     ui.data_mut(|d| d.insert_temp(key, order.clone()));
     let mut compact = ui.data(|d| d.get_temp::<bool>(key.with("compact"))).unwrap_or(true);
-    let mut omit = ui.data(|d| d.get_temp::<bool>(key.with("omit"))).unwrap_or(true);
+    let source = figcraft_engine::source_info::common(doc, &order);
+    let omit_key = key.with(("omit", source.is_some(), sel));
+    let mut omit = ui.data(|d| d.get_temp::<bool>(omit_key)).unwrap_or(source.is_none());
     if ui.checkbox(&mut compact, if cn {"优化 PDF 体积（推荐）"} else {"Optimize PDF size (recommended)"})
     .on_hover_text(if cn {"使用高质量 JPEG 压缩图片，减小文件体积，不影响文字和矢量图形的清晰度。"}else{"Lossy high-quality JPEG compression for images. Text and vector graphics remain sharp."}).changed(){
         ui.data_mut(|d| d.insert_temp(key.with("compact"), compact));
     }
-    if ui.checkbox(&mut omit, if cn {"不包含文档元数据"} else {"Omit document metadata"}).changed(){
-        ui.data_mut(|d| d.insert_temp(key.with("omit"),omit));
+    if let Some(info) = source {
+        let mut keep = !omit;
+        if ui.checkbox(&mut keep, if cn {"保留原 PDF 元数据"} else {"Keep original PDF metadata"}).changed(){
+            omit = !keep;
+            ui.data_mut(|d| d.insert_temp(omit_key,omit));
+        }
+        ui.collapsing(if cn {"查看原信息（可能含作者姓名）"} else {"View original fields (may include names)"}, |ui|{
+            for (k,v) in info {
+                let label = if cn {match k.as_str(){
+                  "Creator"=>"创建工具","Producer"=>"编码软件","Author"=>"作者","Title"=>"标题",
+                  "Keywords"=>"关键词","Subject"=>"主题","CreationDate"=>"创建时间","ModDate"=>"修改时间",_=>continue
+                }} else { &k };
+                ui.label(format!("{label}  {v}"));
+            }
+        });
+    } else if ui.checkbox(&mut omit, if cn {"不包含文档元数据"} else {"Omit document metadata"}).changed(){
+        ui.data_mut(|d| d.insert_temp(omit_key,omit));
     }
     if wide_button(ui, title) {
         let names:Vec<_>=sel.iter().filter_map(|id|doc.node(*id).map(|n|n.name.as_str())).collect();

@@ -44,12 +44,41 @@ pub(crate) struct Panel {
     notice: String,
     dirty: bool,
     folded: bool,
+    capture: bool,
+    conflict: Option<(usize, Hotkey)>,
+    step: Option<usize>,
 }
 fn path() -> std::io::Result<PathBuf> {
     let base = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or(std::io::ErrorKind::NotFound)?;
     Ok(PathBuf::from(base).join(".figcraft/actions.json"))
 }
 impl Panel {
+    fn reset_controls(&mut self) {
+        self.capture = false;
+        self.conflict = None;
+        self.step = None;
+        self.delete = false;
+        self.notice.clear();
+    }
+    fn assign(&mut self, k: Hotkey) {
+        self.conflict = None;
+        if k.reserved() {
+            self.notice = "这是软件快捷键，请换一个组合".into();
+            return;
+        }
+        if k.f != 0
+            && let Some(other) = self.list.iter().position(|a| a.shortcut == k)
+            && other != self.selected
+        {
+            self.conflict = Some((other, k));
+            self.notice.clear();
+            return;
+        }
+        self.list[self.selected].shortcut = k;
+        self.capture = false;
+        self.notice.clear();
+        self.save();
+    }
     fn load(&mut self) {
         if self.loaded {
             return;
@@ -92,6 +121,21 @@ fn play(app: &mut FigApp, i: usize) {
     app.handle_ui_requests();
     app.toast(msg);
 }
+pub(crate) fn capture_key(app: &mut FigApp, key: Key, m: Modifiers, repeat: bool) -> bool {
+    let p = &mut app.ui.actions;
+    if !p.capture || app.ui.left_tab != crate::LeftTab::Actions || app.session.recording.is_some() {
+        return false;
+    }
+    if key == Key::Escape {
+        p.reset_controls();
+        return true;
+    }
+    let Some(f) = key.name().strip_prefix('F').and_then(|n| n.parse::<u8>().ok()).filter(|v| (1..=19).contains(v)) else { return false };
+    if !repeat {
+        p.assign(Hotkey { f, cmd: m.command || m.mac_cmd, alt: m.alt, shift: m.shift })
+    }
+    true
+}
 pub(crate) fn key(app: &mut FigApp, key: Key, m: Modifiers, repeat: bool) -> bool {
     if cfg!(target_os = "macos") && key == Key::T && (m.mac_cmd || m.command) && !m.alt && !m.shift && !m.ctrl {
         if !repeat && app.run("tool.scale", serde_json::json!({})).is_some() {
@@ -129,6 +173,8 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.strong("我的动作");
             if ui.add_enabled(!recording, egui::Button::new("＋ 新建")).clicked() {
+                panel.reset_controls();
+                panel.capture = true;
                 panel.folded = false;
                 panel.selected = panel.list.len();
                 panel.list.push(Action { name: format!("动作 {}", panel.selected + 1), ..Default::default() });
@@ -160,6 +206,9 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
                                     )
                                     .clicked()
                             {
+                                panel.capture = false;
+                                panel.conflict = None;
+                                panel.step = None;
                                 panel.selected = i;
                                 panel.folded = expanded;
                                 panel.delete = false;
@@ -203,6 +252,7 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
             if stop {
                 let tape = app.session.recording.take().unwrap();
                 if !tape.steps.is_empty() {
+                    panel.reset_controls();
                     panel.folded = true;
                     panel.list[i].tape = tape;
                     panel.save();
@@ -229,17 +279,27 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
                 ui.checkbox(&mut k.cmd, "⌘");
             });
             if k != a.shortcut {
-                if k.f != 0 && (k.reserved() || panel.list.iter().enumerate().any(|(j, b)| i != j && b.shortcut == k)) {
-                    panel.notice = "快捷键已占用，请换一个组合".into()
-                } else {
-                    panel.notice.clear();
-                    panel.list[i].shortcut = k;
-                    panel.save()
-                }
+                panel.assign(k)
+            }
+            if panel.capture {
+                ui.weak("直接按 F1–F19 绑定，可组合修饰键");
+            }
+            if let Some((other, k)) = panel.conflict.clone() {
+                ui.label(format!("{} 已分配给「{}」，要改绑吗？", k.label(), panel.list[other].name));
+                ui.horizontal(|ui| {
+                    if ui.button("改绑").clicked() {
+                        panel.list[other].shortcut = Hotkey::default();
+                        panel.assign(k)
+                    }
+                    if ui.button("取消").clicked() {
+                        panel.conflict = None;
+                    }
+                });
             }
             ui.horizontal(|ui| {
                 let empty = panel.list[i].tape.steps.is_empty();
                 if ui.button(if empty { "● 录制" } else { "● 重录" }).clicked() {
+                    panel.reset_controls();
                     app.session.recording = Some(Tape::default());
                     panel.notice.clear();
                     panel.delete = false;
@@ -254,12 +314,13 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
             if panel.delete {
                 let mut remove = false;
                 ui.horizontal(|ui| {
-                    remove = ui.button("确认删除").clicked();
-                    if ui.button("取消").clicked() {
+                    remove = ui.add(egui::Button::new(RichText::new("确认删除").color(t.danger)).stroke((1., t.danger)).corner_radius(5.)).clicked();
+                    if ui.add(egui::Button::new("取消").stroke((1., t.border_strong)).corner_radius(5.)).clicked() {
                         panel.delete = false
                     }
                 });
                 if remove {
+                    panel.reset_controls();
                     panel.list.remove(i);
                     panel.selected = i.saturating_sub(1);
                     panel.delete = false;
@@ -276,6 +337,8 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
         {
             ui.label(w);
         }
+        let mut remove_step = None;
+        let mut append = false;
         egui::ScrollArea::vertical().id_salt("action_steps").stick_to_bottom(recording).show(ui, |ui| {
             for (n, s) in tape.steps.iter().enumerate() {
                 let name = if s.command == "node.create" {
@@ -291,12 +354,42 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
                     crate::i18n::command(&s.command, figcraft_engine::find_command(&s.command).map_or(&s.command[..], |c| c.label)).into_owned()
                 };
                 ui.push_id(n, |ui| {
-                    ui.collapsing(format!("{}  {}", n + 1, name), |ui| {
+                    let selected = panel.step == Some(n);
+                    if ui.selectable_label(selected, format!("{}  {}", n + 1, name)).clicked() {
+                        panel.step = if selected { None } else { Some(n) };
+                    }
+                    if selected {
+                        ui.horizontal(|ui| {
+                            if ui.add(egui::Button::new("删除此步").stroke((1., t.danger))).clicked() {
+                                remove_step = Some(n);
+                            }
+                            if !recording && n + 1 == tape.steps.len() {
+                                append = ui.add(egui::Button::new("续录").stroke((1., t.border_strong))).clicked();
+                            }
+                        });
                         ui.label(s.args.to_string());
-                    });
+                    }
                 });
             }
         });
+        if append {
+            let mut tape = panel.list[i].tape.clone();
+            tape.paused = false;
+            app.session.recording = Some(tape);
+            panel.reset_controls();
+        }
+        if let Some(n) = remove_step {
+            let tape = app.session.recording.as_mut().unwrap_or(&mut panel.list[i].tape);
+            match tape.remove_step(n) {
+                Ok(()) => {
+                    panel.reset_controls();
+                    if !recording {
+                        panel.save();
+                    }
+                }
+                Err(msg) => panel.notice = msg,
+            }
+        }
     });
     if let Some(i) = run {
         play(app, i)
