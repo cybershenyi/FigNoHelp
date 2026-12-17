@@ -214,6 +214,8 @@ pub struct Preedit {
 /// Per-document editing state.
 #[derive(Clone, Debug)]
 pub struct DocState {
+    /// Destination of a click on empty frame space. Never serialized or selected.
+    pub(crate) paste_frame: Option<NodeId>,
     pub doc: Arc<Document>,
     pub selection: Vec<NodeId>,
     pub page: NodeId,
@@ -319,6 +321,7 @@ impl DocState {
         let page = doc.current_page.filter(|p| doc.pages.contains(p)).or_else(|| doc.first_page()).unwrap_or(NodeId(0));
         let doc = Arc::new(doc);
         let mut st = Self {
+            paste_frame: None,
             checkpoint: None,
             saved_doc: doc.clone(),
             doc,

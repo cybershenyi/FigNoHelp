@@ -43,6 +43,7 @@ pub mod pending_open;
 pub mod popover;
 pub mod present;
 pub mod restore;
+mod actions;
 pub mod shortcuts;
 pub mod tabs;
 pub mod theme;
@@ -671,6 +672,7 @@ impl UiState {
 
 /// UI-only state (serialisable for `ui.inspect`).
 pub struct UiState {
+    pub(crate) actions: actions::Panel,
     pub(crate) personal:Option<personal::Tool>,
     /// The widths asked for the side panels (a drag of their edge; [`fit_panels`] gives what a
     /// small window draws).
@@ -984,6 +986,7 @@ impl Default for UiState {
     /// widths and the pages height from preferences.
     fn default() -> Self {
         Self {
+            actions: Default::default(),
             left_width: PANEL_DEFAULT,
             right_width: PANEL_DEFAULT,
             right_panel_rect: None,

@@ -14,6 +14,7 @@ mod pdf_faces;
 mod automation;
 mod boards;
 mod canvas;
+pub mod actions;
 pub mod catalog;
 pub mod cmd;
 mod content;
@@ -167,6 +168,7 @@ pub struct Session {
     group_depth: usize,
     /// Nesting depth of [`Session::execute`] (a batch runs its steps inside it).
     exec_depth: usize,
+    pub recording: Option<actions::Tape>,
     /// A change of the font stand-ins made by the commands running now: settled when the outermost
     /// command or group ends ([`fonts::settle_stand_ins`]).
     pub(crate) stand_in_change: Option<fonts::StandInChange>,

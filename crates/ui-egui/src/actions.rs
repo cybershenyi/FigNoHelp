@@ -1,0 +1,269 @@
+use crate::{FigApp, shortcuts, theme::Tokens};
+use egui::{Key, Modifiers, RichText, Ui};
+use figcraft_engine::{actions::Tape, keymap};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Default, Clone, Serialize, Deserialize, PartialEq)]
+struct Hotkey {
+    f: u8,
+    shift: bool,
+    alt: bool,
+    cmd: bool,
+}
+impl Hotkey {
+    fn label(&self) -> String {
+        if self.f == 0 {
+            return "无".into();
+        }
+        format!("{}{}{}F{}", if self.cmd { "⌘" } else { "" }, if self.alt { "⌥" } else { "" }, if self.shift { "⇧" } else { "" }, self.f)
+    }
+    fn reserved(&self) -> bool {
+        self.f != 0
+            && keymap::lookup(
+                shortcuts::platform(),
+                keymap::Context::Canvas,
+                &format!("F{}", self.f),
+                keymap::Mods { shift: self.shift, alt: self.alt, cmd: self.cmd, ctrl: false },
+            )
+            .is_some()
+    }
+}
+#[derive(Default, Serialize, Deserialize)]
+struct Action {
+    name: String,
+    shortcut: Hotkey,
+    tape: Tape,
+}
+#[derive(Default)]
+pub(crate) struct Panel {
+    list: Vec<Action>,
+    selected: usize,
+    loaded: bool,
+    delete: bool,
+    notice: String,
+    dirty: bool,
+}
+fn path() -> std::io::Result<PathBuf> {
+    let base = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or(std::io::ErrorKind::NotFound)?;
+    Ok(PathBuf::from(base).join(".figcraft/actions.json"))
+}
+impl Panel {
+    fn load(&mut self) {
+        if self.loaded {
+            return;
+        }
+        self.loaded = true;
+        match path().and_then(std::fs::read) {
+            Ok(bytes) => match serde_json::from_slice(&bytes) {
+                Ok(list) => self.list = list,
+                Err(_) => self.notice = "动作文件无法读取，请检查 actions.json".into(),
+            },
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => self.notice = e.to_string(),
+            _ => {}
+        }
+    }
+    fn save(&mut self) {
+        let result = (|| -> std::io::Result<()> {
+            let p = path()?;
+            std::fs::create_dir_all(p.parent().unwrap())?;
+            let tmp = p.with_extension(format!("{}.tmp", std::process::id()));
+            std::fs::write(&tmp, serde_json::to_vec(&self.list)?)?;
+            std::fs::rename(tmp, p)
+        })();
+        if let Err(e) = result {
+            self.notice = format!("保存动作失败，{e}")
+        }
+    }
+}
+fn play(app: &mut FigApp, i: usize) {
+    if app.session.recording.is_some() {
+        app.toast("请先停止录制");
+        return;
+    }
+    let a = &app.ui.actions.list[i];
+    let msg = match a.tape.play(&mut app.session, &a.name) {
+        Ok(()) => format!("已播放「{}」", a.name),
+        Err(e) => format!("播放已取消，{e}"),
+    };
+    app.handle_ui_requests();
+    app.toast(msg);
+}
+pub(crate) fn key(app: &mut FigApp, key: Key, m: Modifiers, repeat: bool) -> bool {
+    if cfg!(target_os = "macos") && key == Key::T && (m.mac_cmd || m.command) && !m.alt && !m.shift && !m.ctrl {
+        if !repeat && app.run("tool.scale", serde_json::json!({})).is_some() {
+            app.toast(if crate::i18n::current_code().starts_with("zh") {
+                "已切换到等比缩放，下次也可以直接按 K。"
+            } else {
+                "Scale is on. You can also press K."
+            });
+        }
+        return true;
+    }
+    let Some(f) = key.name().strip_prefix('F').and_then(|s| s.parse::<u8>().ok()) else { return false };
+    let k = Hotkey { f, cmd: m.command || m.mac_cmd, alt: m.alt, shift: m.shift };
+    let panel = &mut app.ui.actions;
+    panel.load();
+    if let Some(i) = panel.list.iter().position(|a| a.shortcut == k && !k.reserved()) {
+        if !repeat {
+            play(app, i)
+        }
+        return true;
+    }
+    false
+}
+pub(crate) fn title() -> &'static str {
+    if crate::i18n::current_code().starts_with("zh") { "动作" } else { "Actions" }
+}
+pub(crate) fn show(app: &mut FigApp, ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    let panel = &mut app.ui.actions;
+    panel.load();
+    let mut run = None;
+    egui::Frame::NONE.inner_margin(12).show(ui, |ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6., 8.);
+        let recording = app.session.recording.is_some();
+        ui.horizontal(|ui| {
+            ui.strong("我的动作");
+            if ui.add_enabled(!recording, egui::Button::new("＋ 新建")).clicked() {
+                panel.selected = panel.list.len();
+                panel.list.push(Action { name: format!("动作 {}", panel.selected + 1), ..Default::default() });
+                panel.delete = false;
+                panel.save();
+            }
+        });
+        if !panel.notice.is_empty() {
+            ui.colored_label(t.text_secondary, &panel.notice);
+        }
+        if panel.list.is_empty() {
+            ui.add_space(10.);
+            ui.label("选中图层，新建一个动作，点击录制。");
+            ui.label("操作完成后停止录制，换一组选区即可播放。");
+            return;
+        }
+        egui::ScrollArea::vertical().id_salt("action_list").max_height(145.).show(ui, |ui| {
+            ui.add_enabled_ui(!recording, |ui| {
+                for (i, a) in panel.list.iter().enumerate() {
+                    let hot = if a.shortcut.f == 0 { String::new() } else { a.shortcut.label() };
+                    if ui.selectable_value(&mut panel.selected, i, format!("{}   {}", a.name, hot)).clicked() {
+                        panel.delete = false;
+                        panel.notice.clear()
+                    }
+                }
+            });
+        });
+        ui.separator();
+        let i = panel.selected;
+        let a = &mut panel.list[i];
+        let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(ui.available_width()).hint_text("动作名称"));
+        panel.dirty |= r.changed();
+        if r.lost_focus() && panel.dirty {
+            if a.name.trim().is_empty() {
+                a.name = format!("动作 {}", i + 1)
+            }
+            panel.dirty = false;
+            panel.save();
+        }
+        if let Some(tape) = &mut app.session.recording {
+            let mut stop = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(if tape.paused { "已暂停" } else { "● 录制中" }).color(egui::Color32::from_rgb(230, 79, 69)));
+                if ui.button(if tape.paused { "继续" } else { "暂停" }).clicked() {
+                    tape.paused = !tape.paused
+                }
+                stop = ui.button("停止").clicked();
+            });
+            if stop {
+                let tape = app.session.recording.take().unwrap();
+                if !tape.steps.is_empty() {
+                    panel.list[i].tape = tape;
+                    panel.save()
+                }
+            }
+        } else {
+            let a = &panel.list[i];
+            let mut k = a.shortcut.clone();
+            ui.horizontal(|ui| {
+                ui.label("快捷键");
+                egui::ComboBox::from_id_salt("action_key").selected_text(k.label()).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut k.f, 0, "无");
+                    for f in 1..=19 {
+                        ui.selectable_value(&mut k.f, f, format!("F{f}"));
+                    }
+                });
+            });
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut k.shift, "Shift");
+                ui.checkbox(&mut k.alt, "⌥");
+                ui.checkbox(&mut k.cmd, "⌘");
+            });
+            if k != a.shortcut {
+                if k.f != 0 && (k.reserved() || panel.list.iter().enumerate().any(|(j, b)| i != j && b.shortcut == k)) {
+                    panel.notice = "快捷键已占用，请换一个组合".into()
+                } else {
+                    panel.notice.clear();
+                    panel.list[i].shortcut = k;
+                    panel.save()
+                }
+            }
+            ui.horizontal(|ui| {
+                let empty = panel.list[i].tape.steps.is_empty();
+                if ui.button(if empty { "● 录制" } else { "● 重录" }).clicked() {
+                    app.session.recording = Some(Tape::default());
+                    panel.notice.clear();
+                    panel.delete = false;
+                }
+                if ui.add_enabled(!empty, egui::Button::new("播放")).clicked() {
+                    run = Some(i)
+                }
+                if ui.button("删除").clicked() {
+                    panel.delete = true
+                }
+            });
+            if panel.delete {
+                let mut remove = false;
+                ui.horizontal(|ui| {
+                    remove = ui.button("确认删除").clicked();
+                    if ui.button("取消").clicked() {
+                        panel.delete = false
+                    }
+                });
+                if remove {
+                    panel.list.remove(i);
+                    panel.selected = i.saturating_sub(1);
+                    panel.delete = false;
+                    panel.save();
+                    return;
+                }
+            }
+        }
+        let tape = app.session.recording.as_ref().unwrap_or(&panel.list[i].tape);
+        ui.separator();
+        ui.strong(format!("步骤 · {}", tape.steps.len()));
+        if let Some(w) = &tape.warning {
+            ui.label(w);
+        }
+        egui::ScrollArea::vertical().id_salt("action_steps").stick_to_bottom(recording).show(ui, |ui| {
+            for (n, s) in tape.steps.iter().enumerate() {
+                let name = if matches!(s.command.as_str(), "fill.set" | "stroke.set") && s.args["visible"].is_boolean() {
+                    format!(
+                        "{}第 {} 项{}",
+                        if s.args["visible"] == true { "显示" } else { "隐藏" },
+                        s.args["index"].as_u64().unwrap_or(0) + 1,
+                        if s.command == "fill.set" { "填充" } else { "描边" }
+                    )
+                } else {
+                    crate::i18n::command(&s.command, figcraft_engine::find_command(&s.command).map_or(&s.command[..], |c| c.label)).into_owned()
+                };
+                ui.push_id(n, |ui| {
+                    ui.collapsing(format!("{}  {}", n + 1, name), |ui| {
+                        ui.label(s.args.to_string());
+                    });
+                });
+            }
+        });
+    });
+    if let Some(i) = run {
+        play(app, i)
+    }
+}

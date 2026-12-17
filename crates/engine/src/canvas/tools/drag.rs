@@ -86,7 +86,7 @@ impl Session {
         // selected; stepping out from a selected descendant is handled by the marquee below.
         // An empty frame (or a widget, or a board object such as a sticky) is picked and dragged.
         let in_section = |n: &figcraft_doc::Node| n.parent.and_then(|p| doc.node(p)).is_some_and(|p| matches!(p.kind, NodeKind::Section { .. }));
-        let blank = |id| doc.node(id).is_some_and(|n| matches!(n.kind,NodeKind::Frame) && !crate::widgets::is_widget(n) && !n.is_board_atom() && (n.parent==Some(page)||in_section(n)||n.name=="PDF 可见区域"));
+        let blank = |id| doc.node(id).is_some_and(|n| matches!(n.kind,NodeKind::Frame) && !crate::widgets::is_widget(n) && !n.is_board_atom() && (ev.cmd||n.parent==Some(page)||in_section(n)||n.name=="PDF 可见区域"));
         let board_background = |leaf: NodeId| {
             blank(leaf) || (ev.cmd || !sel.contains(&leaf))
                 && doc.node(leaf).is_some_and(|n| {
@@ -131,7 +131,7 @@ impl Session {
             Some(first)
                 if label.is_none()
                     && !ev.shift
-                    && !leaf.is_some_and(blank) && !marks_out_a_selected_board
+                    && !(ev.cmd && target.is_none()) && !leaf.is_some_and(blank) && !marks_out_a_selected_board
                     && behind_sel(target)
                     && selection_box(&doc, &sel).is_some_and(|q| in_quad(&q, ev.p())) =>
             {
@@ -237,12 +237,17 @@ impl Session {
                 } else if !ev.shift {
                     self.set_selection(picked.into_iter().collect());
                 }
+                let destination = within.filter(|&f| {
+                    !ev.shift && !ev.alt && label.is_none() && parent.is_none() && picked.is_none()
+                        && blank(f) && !locked_in(&doc, f)
+                });
+                self.ds_mut()?.paste_frame = destination;
                 self.tool.gesture = Gesture::Marquee {
                     start: ev.p(),
                     additive: ev.shift,
                     base: if ev.shift { sel } else { vec![] },
                     within,
-                    pending_click: parent.is_some() || picked.is_some(),
+                    pending_click: destination.is_some() || parent.is_some() || picked.is_some(),
                 };
             }
         }

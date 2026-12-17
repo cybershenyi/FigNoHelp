@@ -65,6 +65,9 @@ impl Session {
         if let Some(why) = self.active_read_only() {
             return Err(EngineError::Disabled(label.to_string(), why.into()));
         }
+        if self.ds()?.interaction.is_none() && let Some(tape) = &mut self.recording {
+            tape.pending = None;
+        }
         let ds = self.ds_mut()?;
         if ds.preview.is_some() {
             return Err(EngineError::Disabled(label.to_string(), PREVIEW_READ_ONLY.into()));
@@ -131,6 +134,13 @@ impl Session {
         let (uid, page) = (ds.uid, ds.page);
         ds.revision += 1;
         if !Arc::ptr_eq(&it.doc, &ds.doc) && *it.doc != *ds.doc {
+            if let Some(tape) = &mut self.recording {
+                if let Some((dx, dy)) = it.moved_by {
+                    tape.capture("transform.move", &json!({"dx":dx,"dy":dy}), &it.doc, it.selection.clone(), it.selection.clone());
+                } else {
+                    tape.gesture(&it.doc, &ds.doc, &it.selection, &it.label);
+                }
+            }
             self.record(uid, Some(&it.label), it.doc, it.selection, page);
         } else {
             ds.doc = it.doc;

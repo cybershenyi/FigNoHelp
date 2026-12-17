@@ -93,6 +93,7 @@ impl Session {
 
     pub fn set_selection(&mut self, ids: Vec<NodeId>) {
         let Ok(ds) = self.ds_mut() else { return };
+        ds.paste_frame = None;
         let moved = ds.selection != ids;
         ds.selection = ids;
         ds.clean_selection();

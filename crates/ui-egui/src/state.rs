@@ -7,6 +7,7 @@ pub enum RightTab {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LeftTab {
+    Actions,
     File,
     Assets,
     /// The plugin panels docked in the sidebar (shown only while one is open).

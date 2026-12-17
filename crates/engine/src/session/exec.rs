@@ -114,10 +114,23 @@ impl Session {
     /// Run a command by id. Mutations become one undo step; a failure or panic leaves the document
     /// as it was.
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
+        let snapshot = if self.exec_depth == 0 && self.recording.as_ref().is_some_and(|r| !r.paused) {
+            self.ds().ok().map(|d| (d.doc.clone(), d.selection.clone(), d.interaction.is_some()))
+        } else { None };
         let mark = crate::fonts::stand_ins_mark(self);
         self.exec_depth += 1;
         let result = self.execute_one(id, params);
         self.exec_depth -= 1;
+        if result.is_ok() && let Some((doc, sel, preview)) = snapshot {
+            let output = self.selection();
+            if let Some(tape) = &mut self.recording {
+                if !preview {
+                    tape.capture(id, params, &doc, sel, output);
+                } else if find_command(id).is_some_and(|c| c.history) {
+                    tape.pending = Some((id.to_owned(), params.clone()));
+                }
+            }
+        }
         crate::fonts::settle_stand_ins(self, mark, result.is_ok());
         result
     }

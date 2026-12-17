@@ -39,12 +39,12 @@ fn a_copy_from_a_frame_pastes_at_the_same_place_in_another() {
 }
 
 #[test]
-fn a_copy_that_would_stick_out_of_a_smaller_frame_pastes_in_its_middle() {
+fn a_copy_that_extends_beyond_a_smaller_frame_keeps_its_coordinates() {
     let mut s = Session::new();
     let f = copy_icon_then_select_frame(&mut s, 40.0);
     let b = pasted_box(&mut s);
     let fb = s.doc().unwrap().world_bounds(f).unwrap();
-    assert_eq!(b.center(), fb.center());
+    assert_eq!((b.x0-fb.x0,b.y0-fb.y0),(20.0,30.0));
 }
 
 #[test]
@@ -63,4 +63,16 @@ fn svg_from_another_app_replaces_the_selection_and_our_copy_stays() {
     assert_eq!((b.x0, b.y0, doc.node(new).unwrap().parent), (300.0, 200.0, Some(page)), "the SVG takes its place");
     assert!(!doc.node(new).unwrap().children.is_empty(), "with the SVG's drawing");
     assert_eq!(s.clipboard.nodes[0].0, kept, "our own copy is still on the clipboard");
+}
+
+#[test]
+fn frame_paste_preserves_fractional_offsets_even_when_scrolled() {
+    let mut s = Session::new();
+    let a = frame(&mut s, -500.0, 300.0);
+    let b = frame(&mut s, 2000.0, 50.0);
+    let r = id(&s.execute("shape.rectangle", &json!({"x": 30.5, "y": 80, "width": 10, "height": 10, "parent": a})).unwrap());
+    s.execute("edit.copy", &json!({"ids": [r]})).unwrap();
+    s.set_selection(vec![b]);
+    let pasted = pasted_box(&mut s);
+    assert_eq!((pasted.x0, pasted.y0), (2030.5, 80.0));
 }

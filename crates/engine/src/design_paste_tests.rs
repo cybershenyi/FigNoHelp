@@ -212,10 +212,9 @@ fn paste_into_a_tall_frame_scrolled_to_its_end_lands_in_view() {
     assert!(holds(fb), "{b:?} inside the frame {fb:?}");
 }
 
-// A layer copied from the top of a tall frame doesn't keep its place there when only the frame's
-// end is in view (#3035).
+// A frame-local copy keeps its position even outside the viewport.
 #[test]
-fn paste_from_a_tall_frames_top_with_its_end_in_view_lands_in_view() {
+fn paste_from_a_tall_frames_top_preserves_coordinates() {
     let mut s = Session::new();
     let f = id(&s.execute("frame.create", &json!({"x": 2000, "y": 0, "width": 300, "height": 6000})).unwrap());
     let r = id(&s.execute("shape.rectangle", &json!({"x": 50, "y": 50, "width": 50, "height": 50, "parent": f.0})).unwrap());
@@ -224,8 +223,7 @@ fn paste_from_a_tall_frames_top_with_its_end_in_view_lands_in_view() {
     s.execute("view.set", &json!({"zoom": 1, "cx": 2150, "cy": 5500})).unwrap();
     let c = pasted(&mut s);
     let b = s.doc().unwrap().world_bounds(c).unwrap();
-    let v = &s.ds().unwrap().view;
-    assert!(b.y0 > v.origin().1, "{b:?} below the view's top {:?}", v.origin());
+    assert_eq!(b, s.doc().unwrap().world_bounds(r).unwrap());
 }
 
 // A copy wider than the frame still centres on it (#3035).

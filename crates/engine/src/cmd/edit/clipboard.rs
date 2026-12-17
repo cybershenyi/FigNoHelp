@@ -349,7 +349,7 @@ pub(super) fn cut(s: &mut Session, p: &Value) -> Result<Value> {
 /// copied main is pasted as an instance of it; in another file, as an instance of it from the
 /// library the source file publishes, and as a copy of it when that library doesn't offer it.
 pub fn paste_into(s: &mut Session, parent: NodeId, at: Option<(f64, f64)>) -> Result<Vec<NodeId>> {
-    paste_layers(s, parent, at, false, false)
+    paste_layers(s, parent, at, None, false, false)
 }
 
 /// [`paste_into`]. With `as_variants`, copied variants pasted into `parent`, their own set, are
@@ -357,7 +357,7 @@ pub fn paste_into(s: &mut Session, parent: NodeId, at: Option<(f64, f64)>) -> Re
 /// paste with that set, or a layer in it, selected asks for this; every other paste of a copied
 /// main, into another set too, still makes an instance. With `mains_as_instances`, mains copied
 /// inside the layers also paste as instances of the originals, within the file they were copied in.
-fn paste_layers(s: &mut Session, parent: NodeId, at: Option<(f64, f64)>, as_variants: bool, mains_as_instances: bool) -> Result<Vec<NodeId>> {
+fn paste_layers(s: &mut Session, parent: NodeId, at: Option<(f64, f64)>, frame_map: Option<Affine>, as_variants: bool, mains_as_instances: bool) -> Result<Vec<NodeId>> {
     let clip = s.clipboard.clone();
     if clip.nodes.is_empty() {
         return Err(EngineError::Disabled("edit.paste".into(), "the clipboard is empty".into()));
@@ -376,7 +376,7 @@ fn paste_layers(s: &mut Session, parent: NodeId, at: Option<(f64, f64)>, as_vari
     let page = doc.page_of(parent).unwrap_or(parent);
     let shift = match (at, clip.bounds) {
         (Some((x, y)), Some(b)) => Affine::translate((x - b.x0, y - b.y0)),
-        _ => Affine::IDENTITY,
+        _ => frame_map.unwrap_or(Affine::IDENTITY),
     };
     let into_set = as_variants && copy_local && copied_variants_set(doc, &clip.nodes) == Some(parent);
     let mut out = Vec::new();
@@ -430,6 +430,11 @@ fn paste_layers(s: &mut Session, parent: NodeId, at: Option<(f64, f64)>, as_vari
         keep_a_cropped_images_proportions(doc, pasted, into);
         out.push(pasted);
         all.extend(map);
+    }
+    if frame_map.is_some() && doc.node(parent).is_some_and(|n| n.layout.is_some()) {
+        for &id in &out {
+            doc.get_mut(id)?.child_layout.absolute = true;
+        }
     }
     if mains_as_instances && copy_local {
         for (copy, instance) in crate::components::mains_to_instances(doc, &all)? {
@@ -596,8 +601,7 @@ fn variants_target(s: &Session, doc: &Document, p: &Value, sel: &[NodeId], copy_
 /// One paste: into `parent`, else the selected frame, else next to the one selected layer or on the page.
 fn paste_once(s: &mut Session, p: &Value) -> Result<Vec<NodeId>> {
     let page = s.page()?;
-    // Figma pastes into the selected frame (if one is selected), at the same position when it fits,
-    // else in the frame's centre; otherwise in place on the page (or the viewport centre).
+    // An empty-space click may designate a destination without selecting it.
     let sel = s.selection();
     let doc = s.doc()?;
     let copy_local = s.ds()?.uid == s.clipboard.source_doc;
@@ -613,9 +617,34 @@ fn paste_once(s: &mut Session, p: &Value) -> Result<Vec<NodeId>> {
     // One layer selected that isn't a frame target: the copy joins its parent, just above it (#2355).
     let sibling_of = if target.is_none() && id(p, "parent").is_none() { sibling_anchor(s, &sel, copy_local) } else { None };
     let target = target.or_else(|| sibling_of.and_then(|i| doc.node(i).and_then(|n| n.parent)));
+    let implicit = s.ds()?.paste_frame.filter(|&f| {
+        sel.is_empty() && num(p, "x").is_none() && doc.page_of(f) == Some(page)
+            && doc.node(f).is_some_and(|n| n.visible && !n.locked && matches!(n.kind, NodeKind::Frame))
+            && pastes_into(s, doc, f, copy_local)
+    });
+    let target = target.or(implicit);
     let parent = target.unwrap_or(page);
+    // Map copied page transforms through the source frame's local space. This also
+    // handles rotated destinations and items nested in groups, without clamping.
+    let frame_map = target.filter(|&t| {
+        num(p,"x").is_none() && num(p,"y").is_none() && variants_set.is_none()
+            && doc.node(t).is_some_and(|n| matches!(n.kind, NodeKind::Frame))
+    }).and_then(|t| {
+        let src = s.clipboard.source.as_ref()?;
+        let first = s.clipboard.nodes.first()?.0;
+        let origin = src.ancestors(first).into_iter().find(|&f| {
+            src.node(f).is_some_and(|n| matches!(n.kind, NodeKind::Frame) && n.name != "PDF 可见区域")
+                && s.clipboard.nodes.iter().all(|(root,_)| src.is_ancestor(f,*root))
+        })?;
+        if copy_local && t == origin && doc.node(t).is_some_and(|n| n.layout.is_some()) {
+            return None; // Preserve normal insertion in the same auto-layout flow.
+        }
+        let from = src.world_transform(origin);
+        (from.determinant().abs()>1e-12).then(|| doc.world_transform(t)*from.inverse())
+    });
     let at = match (num(p, "x"), num(p, "y")) {
         (Some(x), Some(y)) => Some((x, y)),
+        _ if frame_map.is_some() => None,
         _ if below_the_variants.is_some() => below_the_variants,
         _ => {
             let b = s.clipboard.bounds;
@@ -667,7 +696,7 @@ fn paste_once(s: &mut Session, p: &Value) -> Result<Vec<NodeId>> {
             }
         }
     };
-    let ids = paste_layers(s, parent, at, variants_set.is_some(), super::mains_as_instances("edit.paste", p)?)?;
+    let ids = paste_layers(s, parent, at, frame_map, variants_set.is_some(), super::mains_as_instances("edit.paste", p)?)?;
     if let Some(sel) = sibling_of {
         let above = s.doc()?.index_in_parent(sel).map(|ix| ix + 1);
         move_above(s, &ids, parent, above)?;

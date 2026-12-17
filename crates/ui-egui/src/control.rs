@@ -1277,6 +1277,7 @@ fn ui_set_view(app: &mut FigApp, ctx: &Context, p: &Value) -> Result<(), String>
             #[cfg(not(target_arch = "wasm32"))]
             "agent" => crate::LeftTab::Agent,
             #[cfg(not(target_arch = "wasm32"))]
+            "actions" => crate::LeftTab::Actions,
             "icons" => crate::LeftTab::Icons,
             _ => crate::LeftTab::File,
         };
