@@ -210,3 +210,17 @@ fn custom_wheel_ignores_acceleration_and_tail() {
     assert!((zoom(&c) - start).abs() < 0.0001);
     assert!(slowly > start);
 }
+
+#[test]
+fn alt_wheel_zooms_once_with_either_preference() {
+    for invert in [false, true] {
+        let zooms = [false, true].map(|enabled| {
+            let mut c = Canvas::with_invert(enabled, invert);
+            let (a, b, (at, after)) = c.gesture(wheel(MouseWheelUnit::Line, 3.0, Modifiers::ALT), Modifiers::ALT);
+            assert!(if invert { b.0 < a.0 } else { b.0 > a.0 });
+            assert!((at - after).length() < 0.5);
+            b.0
+        });
+        assert_eq!(zooms[0], zooms[1]);
+    }
+}

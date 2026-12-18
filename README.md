@@ -4,13 +4,19 @@ Figme 是我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉出�
 
 起因很简单。我平时做完一组画板，想导出一份文字还能编辑的 PDF，得先把画板一张张导成 SVG，再用别的工具合并。来回折腾了不少次，干脆把这一步做到软件里了。
 
-## 0.21.8 这次改了什么
+## 0.21.9 这次改了什么
 
-- **动作录制**　左边点「动作」新建，按 F3 就能绑定快捷键。录下新建文字、画矩形、对齐或开关填充，再选另一个画板播放。旧动作如果漏了新建步骤，需要重录一次。
+- **导出后定位**　点「定位」会打开访达或 Windows 文件资源管理器并选中文件。要把文件拖到聊天窗口，拖缩略图或文件名就行。
+- **按住键再缩放**　Mac 按住 Option、Windows 按住 Alt 滚动鼠标滚轮，就能以鼠标指针为中心缩放画布。
+- **滚轮默认滚动**　新安装时默认关闭「滚轮缩放」，已经保存的偏好保持不变。喜欢直接滚轮缩放的话，在偏好设置里勾上就行。
+
+## 动作和画板
+
+- **动作录制**　左边点「动作」新建，按想用的功能键或组合键就能为当前动作绑定快捷键。录下新建文字、画矩形、对齐或开关填充，再选另一个画板播放。旧动作如果漏了新建步骤，需要重录一次。
 - **删除和续录**　点一步就能单独删除。选中最后一步点「续录」，就能接着往下录。录完自动收起，删除动作时的确认和取消也加了边框。
 - **PDF 原始信息**　同一份 PDF 导入再导出，可以保留作者、创建工具、编码软件等信息。导出前可以展开查看，不想带上就取消勾选。不同来源合并默认不带这些信息。
 - **原位粘贴**　复制图层后，点另一个画板的空白处或标题再粘贴，保留原来的 X、Y。按住 ⌘ 点画板空白处也不会选中整块画板。
-- **滚轮缩放**　新用户默认可以滚动鼠标滚轮缩放画布。之前手动改过的设置会保留。Mac 上按 ⌘T 也能切到 K 等比缩放工具。
+- **滚轮缩放**　按住 Option（Windows 用 Alt）再滚动鼠标滚轮即可缩放。Mac 上按 ⌘T 也能切到 K 等比缩放工具。
 - **窗口和用量**　重新打开时用普通窗口。窗口够宽时，右上角显示文件上次保存的大小，Mac 还会显示 Figme 占用的内存。
 - **上游更新**　跟进了 [FigCraft](https://github.com/storytold/figcraft) 0.21.0。
 
@@ -50,8 +56,8 @@ Figme 是我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉出�
 
 ## 下载
 
-- **[Mac 0.21.8（Apple 芯片）](https://github.com/cybershenyi/Figme/releases/download/v0.21.8/Figme-macOS-arm64.zip)**　解压后打开 `Figme.app`。使用 Developer ID 签名，本次未做 Apple 公证。
-- **[Windows 0.21.8（x64）](https://github.com/cybershenyi/Figme/releases/download/v0.21.8/Figme-Windows-x64.zip)**　完整解压后运行 `Figme.exe`。Windows 版未签名。
+- **[Mac 0.21.9（Apple 芯片）](https://github.com/cybershenyi/Figme/releases/download/v0.21.9/Figme-macOS-arm64.zip)**　解压后打开 `Figme.app`。使用 Developer ID 签名，已通过 Apple 公证并装订票据。
+- **[Windows 0.21.9（x64）](https://github.com/cybershenyi/Figme/releases/download/v0.21.9/Figme-Windows-x64.zip)**　完整解压后运行 `Figme.exe`。Windows 版未签名。
 
 [查看更新日志和历史版本](https://github.com/cybershenyi/Figme/releases)
 

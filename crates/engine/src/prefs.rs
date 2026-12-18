@@ -327,7 +327,7 @@ impl Default for Prefs {
             number_keys_opacity: true,
             show_dimensions: true,
             live_drag: true,
-            scroll_wheel_zoom: true,
+            scroll_wheel_zoom: false,
             font_links:vec![], pdf_fit_a4:false, report_pos:None,
             svg_choices: None,
             invert_zoom: false,

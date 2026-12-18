@@ -87,13 +87,18 @@ fn wheel_zoom(app: &mut FigApp, ctx: &egui::Context, zoom: f32, shift: bool) -> 
     if latest.is_some() || pinch {
         app.canvas.stepped_zoom = false;
     }
-    if !pinch && !app.session.prefs.scroll_wheel_zoom && app.canvas.wheel_is_mouse {
+    if !pinch && app.canvas.wheel_is_mouse {
+        // Option/Alt always zooms, before the optional wheel/command swap.
+        let command_zooms = !app.session.prefs.scroll_wheel_zoom;
         let steps = ctx.input(|i| {
             i.events
                 .iter()
                 .filter_map(|e| match e {
                     egui::Event::MouseWheel { source, unit, delta, modifiers, .. }
-                        if modifiers.command && is_mouse_wheel(*source, *unit) && delta.y.is_finite() && delta.y != 0.0 =>
+                        if (modifiers.alt || (command_zooms && modifiers.command))
+                            && is_mouse_wheel(*source, *unit)
+                            && delta.y.is_finite()
+                            && delta.y != 0.0 =>
                     {
                         Some(if delta.y > 0.0 { 1i32 } else { -1i32 })
                     }
