@@ -16,45 +16,17 @@ pub fn capture(ctx: &egui::Context, input: &mut egui::RawInput) {
 
 #[cfg(target_os = "macos")]
 fn cursor() -> Option<egui::Pos2> {
-    use std::ffi::c_void;
-    #[repr(C)]
-    struct Point {
-        x: f64,
-        y: f64,
-    }
-    #[link(name = "CoreGraphics", kind = "framework")]
-    unsafe extern "C" {
-        fn CGEventCreate(source: *const c_void) -> *const c_void;
-        fn CGEventGetLocation(event: *const c_void) -> Point;
-    }
-    #[link(name = "CoreFoundation", kind = "framework")]
-    unsafe extern "C" {
-        fn CFRelease(value: *const c_void);
-    }
-    // SAFETY: null requests the default source. Release the owned event once after reading.
-    unsafe {
-        let event = CGEventCreate(std::ptr::null());
-        if event.is_null() {
-            return None;
-        }
-        let p = CGEventGetLocation(event);
-        CFRelease(event);
-        Some(egui::pos2(p.x as f32, p.y as f32))
-    }
+    use core_graphics::{
+        event::CGEvent,
+        event_source::{CGEventSource, CGEventSourceStateID},
+    };
+    let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState).ok()?;
+    let p = CGEvent::new(source).ok()?.location();
+    Some(egui::pos2(p.x as f32, p.y as f32))
 }
 
 #[cfg(windows)]
 fn cursor() -> Option<egui::Pos2> {
-    #[repr(C)]
-    struct Point {
-        x: i32,
-        y: i32,
-    }
-    #[link(name = "user32")]
-    unsafe extern "system" {
-        fn GetCursorPos(point: *mut Point) -> i32;
-    }
-    let mut p = Point { x: 0, y: 0 };
-    // SAFETY: the output points to a writable Win32 POINT for the duration of the call.
-    (unsafe { GetCursorPos(&mut p) } != 0).then(|| egui::pos2(p.x as f32, p.y as f32))
+    let p = winsafe::GetCursorPos().ok()?;
+    Some(egui::pos2(p.x as f32, p.y as f32))
 }

@@ -3119,6 +3119,7 @@ version = "0.21.10"
 dependencies = [
  "arboard",
  "chrono",
+ "core-graphics 0.25.0",
  "cpal",
  "craft-atomic",
  "craft-automation",
