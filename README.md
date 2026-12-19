@@ -4,7 +4,13 @@ Figme 是我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉出�
 
 起因很简单。我平时做完一组画板，想导出一份文字还能编辑的 PDF，得先把画板一张张导成 SVG，再用别的工具合并。来回折腾了不少次，干脆把这一步做到软件里了。
 
-## 0.21.9 这次改了什么
+## 0.21.10 这次改了什么
+
+- **图片跟着鼠标落下**　拖一张图片到画布，图片中心对准松开鼠标的位置。一次拖入多张仍会并排放置。
+- **一张图一个画板**　选中多张图片，右键点「为每张图片创建画板」。每个画板沿用图片的名称和尺寸，原来的位置和间距不变，一次撤销就能全部还原。
+- **顶栏数字不跳动**　文件大小和 RAM 用等宽数字显示，数值刷新时旁边的文字和按钮保持原位。
+
+## 导出和缩放
 
 - **导出后定位**　点「定位」会打开访达或 Windows 文件资源管理器并选中文件。要把文件拖到聊天窗口，拖缩略图或文件名就行。
 - **按住键再缩放**　Mac 按住 Option、Windows 按住 Alt 滚动鼠标滚轮，就能以鼠标指针为中心缩放画布。
@@ -56,8 +62,8 @@ Figme 是我从 [FigCraft](https://github.com/storytold/figcraft) 0.20.0 拉出�
 
 ## 下载
 
-- **[Mac 0.21.9（Apple 芯片）](https://github.com/cybershenyi/Figme/releases/download/v0.21.9/Figme-macOS-arm64.zip)**　解压后打开 `Figme.app`。使用 Developer ID 签名，已通过 Apple 公证并装订票据。
-- **[Windows 0.21.9（x64）](https://github.com/cybershenyi/Figme/releases/download/v0.21.9/Figme-Windows-x64.zip)**　完整解压后运行 `Figme.exe`。Windows 版未签名。
+- **[Mac 0.21.10（Apple 芯片）](https://github.com/cybershenyi/Figme/releases/download/v0.21.10/Figme-macOS-arm64.zip)**　解压后打开 `Figme.app`。使用 Developer ID 签名，已通过 Apple 公证并装订票据。
+- **[Windows 0.21.10（x64）](https://github.com/cybershenyi/Figme/releases/download/v0.21.10/Figme-Windows-x64.zip)**　完整解压后运行 `Figme.exe`。Windows 版未签名。
 
 [查看更新日志和历史版本](https://github.com/cybershenyi/Figme/releases)
 

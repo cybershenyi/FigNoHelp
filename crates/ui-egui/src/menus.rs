@@ -921,6 +921,13 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
                         (tr("Pixel grid"), "view.pixelGrid"),
                     ]
                 };
+                if images && sel.len() > 1
+                    && app.session.doc().is_ok_and(|doc| sel.iter().all(|id| doc.node(*id).is_some_and(|n| matches!(n.kind, figcraft_doc::NodeKind::Rectangle))))
+                    && let Some(at) = entries.iter().position(|e| e.1 == "object.frameSelection")
+                {
+                    let label = if crate::i18n::current_code().starts_with("zh") { "为每张图片创建画板" } else { "Frame each image" };
+                    entries.insert(at + 1, (label, "object.frameImages"));
+                }
                 if let Some(label) = section_toggle
                     && let Some(at) = entries.iter().position(|e| e.1 == "object.toggleLock")
                 {

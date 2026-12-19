@@ -491,3 +491,31 @@ fn frames_and_groups_convert_through_frame_selection_and_remove_frame() {
     assert_eq!(parent(&s, g2), s.page().ok());
     assert_eq!(wb(&s, g2), (10.0, 10.0, 60.0, 20.0));
 }
+
+#[test]
+fn frame_each_image_keeps_bounds_names_and_undo() {
+    use figcraft_color::{ImageScaleMode, Paint};
+    let mut s = Session::new();
+    let a = rect(&mut s, -23., 55., 80., 60., None);
+    let b = rect(&mut s, 400., 91., 135., 300., None);
+    for (i, name) in [(a, "A"), (b, "B")] {
+        let n = s.doc_mut().unwrap().get_mut(i).unwrap();
+        n.name = name.into();
+        n.fills = vec![Paint::image("fixture", ImageScaleMode::Fill)];
+    }
+    let bounds = [wb(&s, a), wb(&s, b)];
+    s.set_selection(vec![a, b]);
+    ex(&mut s, "object.frameImages", json!({}));
+    assert_eq!(s.selection().len(), 2);
+    for (i, layer) in [a, b].into_iter().enumerate() {
+        let frame = s.doc().unwrap().get(layer).unwrap().parent.unwrap();
+        assert!(s.selection().contains(&frame));
+        assert_eq!(s.doc().unwrap().get(frame).unwrap().name, ["A", "B"][i]);
+        assert_eq!(wb(&s, frame), bounds[i]);
+        assert_eq!(wb(&s, layer), bounds[i]);
+    }
+    assert!(s.undo().unwrap());
+    for layer in [a, b] {
+        assert_eq!(s.doc().unwrap().get(layer).unwrap().parent, Some(s.page().unwrap()));
+    }
+}

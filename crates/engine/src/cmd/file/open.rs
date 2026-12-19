@@ -546,7 +546,7 @@ pub(super) fn import(s: &mut Session, p: &Value) -> Result<Value> {
         _ => {
             let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
             let mut place = json!({"data": b64, "x": x.unwrap_or(center.0), "y": y.unwrap_or(center.1), "name": file_stem(&name)});
-            for key in ["target", "width", "drag"] {
+            for key in ["target", "width", "drag", "centerDrop"] {
                 if let Some(v) = p.get(key) {
                     place[key] = v.clone();
                 }

@@ -735,6 +735,10 @@ pub fn place_image(s: &mut Session, p: &Value) -> Result<Value> {
         }
     };
     let nid = doc.alloc_id();
+    if p.get("centerDrop").and_then(Value::as_bool) == Some(true) && drag.is_none() {
+        at.x -= w / 2.0;
+        at.y -= h / 2.0;
+    }
     let name = string(p, "name").unwrap_or_else(|| "Image".into());
     let mut node = Node::new(nid, NodeKind::Rectangle, name, w, h);
     node.transform = figcraft_geom::Affine::translate((at.x, at.y));

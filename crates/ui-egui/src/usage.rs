@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 pub fn width(rect: Rect) -> f32 {
-    if rect.width() >= 900. && !cfg!(target_arch = "wasm32") { 202. } else { 0. }
+    if rect.width() >= 900. && !cfg!(target_arch = "wasm32") { if cfg!(target_os = "macos") { 206. } else { 103. } } else { 0. }
 }
 #[derive(Default)]
 struct Sample {
@@ -70,22 +70,36 @@ pub fn draw(app: &FigApp, ui: &mut Ui, r: Rect, t: &Tokens) {
     }
     ui.ctx().request_repaint_after(period);
     let zh = crate::i18n::current_code().starts_with("zh");
-    let mut label = String::new();
-    if !app.ui.home && app.session.ds().is_ok() {
-        let size = if current.is_none() {
-            if zh { "未保存".into() } else { "Unsaved".into() }
-        } else if data.path == current {
-            data.size.map(units).unwrap_or_else(|| "—".into())
+    let painter = ui.painter().with_clip_rect(r);
+    let field = |left: f32, title: &str, value: Option<u64>, empty: &str| {
+        let at = |offset| egui::pos2(left + offset, r.center().y);
+        let color = t.text_secondary;
+        painter.text(at(0.), Align2::LEFT_CENTER, title, regular(11.), color);
+        if let Some(n) = value {
+            let text = units(n);
+            if let Some((number, unit)) = text.split_once(' ') {
+                painter.text(at(70.), Align2::RIGHT_CENTER, number, egui::FontId::monospace(11.), color);
+                painter.text(at(74.), Align2::LEFT_CENTER, unit, regular(11.), color);
+            }
         } else {
-            "…".into()
+            painter.text(at(30.), Align2::LEFT_CENTER, empty, regular(11.), color);
+        }
+    };
+    if !app.ui.home && app.session.ds().is_ok() {
+        let empty = if current.is_none() {
+            if zh { "未保存" } else { "Unsaved" }
+        } else if data.path == current {
+            "—"
+        } else {
+            "…"
         };
-        label = format!("{} {}    ", if zh { "文件" } else { "File" }, size);
+        let size = if current.is_some() && data.path == current { data.size } else { None };
+        field(r.left(), if zh { "文件" } else { "File" }, size, empty);
     }
     if let Some(n) = data.rss {
-        label.push_str(&format!("RAM {}", units(n)))
+        field(r.right() - 98., "RAM", Some(n), "");
     }
     drop(data);
-    ui.painter().with_clip_rect(r).text(r.right_center(), Align2::RIGHT_CENTER, label, regular(11.), t.text_secondary);
     ui.interact(r, id, Sense::hover()).tip(if zh {
         "文件为上次保存的大小，RAM 为 Figme 进程的常驻内存"
     } else {

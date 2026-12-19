@@ -159,6 +159,7 @@ fn import_dropped(app: &mut FigApp, ctx: &egui::Context, hover_pos: Option<egui:
     let mut well = crate::colorpicker::image_drop_target(app, ctx).map(|(_, params)| params);
     // Else the first picture let go on the selected mind map node goes above its text.
     let mut node = mind_drop_target(app, hover_pos);
+    let single = dropped.len() == 1;
     for f in dropped {
         let path = f.path().to_path_buf();
         if crate::is_document(&path) {
@@ -185,6 +186,9 @@ fn import_dropped(app: &mut FigApp, ctx: &egui::Context, hover_pos: Option<egui:
             }
             (None, None) => ("file.import", json!({"name": name, "x": pt.x, "y": pt.y})),
         };
+        if single && command == "file.import" && picture {
+            params["centerDrop"] = json!(true);
+        }
         let read = if path.exists() {
             params["path"] = json!(path.to_string_lossy());
             params.as_object_mut().map(|o| o.remove("name"));

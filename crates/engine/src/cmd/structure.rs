@@ -22,6 +22,7 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         spec!("object.group", "Group selection", "{ids?, name?}", true, |s, p| wrap(s, p, "object.group", Wrap::Group)),
         spec!("object.ungroup", "Ungroup selection", "{ids?}", true, ungroup),
+        spec!("object.frameImages", "Frame each image", "{ids?}", true, frame_images),
         spec!("object.frameSelection", "Frame selection", "{ids?, name?}", true, |s, p| wrap(s, p, "object.frameSelection", Wrap::Frame)),
         spec!("object.removeFrame", "Remove frame", "{ids?}", true, ungroup),
         spec!(
@@ -266,6 +267,27 @@ fn keep_tiles_in_place(img: &mut figcraft_color::ImagePaint, to_group: Affine) {
 pub(crate) fn group(s: &mut Session, ids: &[NodeId], name: &str) -> Result<NodeId> {
     let made = wrap(s, &json!({"ids": ids, "name": name}), "object.group", Wrap::Group)?;
     id_of(&made["id"]).ok_or_else(|| bad("object.group", "no group made"))
+}
+
+// One command and undo entry. Validate all targets before touching the document.
+fn frame_images(s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "object.frameImages";
+    let ids = req_targets(cmd, s, p)?;
+    let doc = s.doc()?;
+    if roots(doc, &ids).len() != ids.len()
+        || !ids.iter().all(|id| doc.node(*id).is_some_and(|n| matches!(n.kind, NodeKind::Rectangle) && super::image::top_image_fill(n).is_some()))
+    {
+        return Err(bad(cmd, "select image layers"));
+    }
+    let mut frames = Vec::with_capacity(ids.len());
+    for id in ids {
+        let name = s.doc()?.get(id)?.name.clone();
+        let made = wrap(s, &json!({"ids": [id], "name": name}), cmd, Wrap::Frame)?;
+        frames.push(id_of(&made["id"]).ok_or_else(|| bad(cmd, "no frame made"))?);
+    }
+    let result = json!({"ids": frames});
+    s.set_selection(frames);
+    Ok(result)
 }
 
 fn wrap(s: &mut Session, p: &Value, cmd: &str, w: Wrap) -> Result<Value> {

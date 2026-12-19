@@ -37,12 +37,12 @@ fn a_file_dropped_with_no_pointer_position_lands_in_the_middle_of_the_view() {
     u.app.session.ds_mut().unwrap().view.cy = 3000.0;
     u.frame(vec![Event::PointerGone]);
     let middle = u.app.to_page(u.app.canvas.rect.center());
-    assert_eq!(drop_file(&mut u, "Photo.png", png(), vec![]), (middle.x.round(), middle.y.round()), "not at the page's 0, 0, out of view");
+    assert_eq!(drop_file(&mut u, "Photo.png", png(), vec![]), (middle.x.round() - 2., middle.y.round() - 2.), "not at the page's 0, 0, out of view");
 
     // With the pointer over the canvas, the file lands under it.
     let at = u.app.canvas.rect.min + egui::vec2(100.0, 80.0);
     let under = u.app.to_page(at);
-    assert_eq!(drop_file(&mut u, "Photo.png", png(), vec![Event::PointerMoved(at)]), (under.x.round(), under.y.round()));
+    assert_eq!(drop_file(&mut u, "Photo.png", png(), vec![Event::PointerMoved(at)]), (under.x.round() - 2., under.y.round() - 2.));
 }
 
 #[test]
