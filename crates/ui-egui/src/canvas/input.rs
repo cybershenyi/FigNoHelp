@@ -187,7 +187,7 @@ fn import_dropped(app: &mut FigApp, ctx: &egui::Context, hover_pos: Option<egui:
             (None, None) => ("file.import", json!({"name": name, "x": pt.x, "y": pt.y})),
         };
         if single && command == "file.import" && picture {
-            params["centerDrop"] = json!(true);
+            params["center"] = json!(true);
         }
         let read = if path.exists() {
             params["path"] = json!(path.to_string_lossy());

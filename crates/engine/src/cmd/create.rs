@@ -735,7 +735,7 @@ pub fn place_image(s: &mut Session, p: &Value) -> Result<Value> {
         }
     };
     let nid = doc.alloc_id();
-    if p.get("centerDrop").and_then(Value::as_bool) == Some(true) && drag.is_none() {
+    if p.get("center").and_then(Value::as_bool) == Some(true) && drag.is_none() {
         at.x -= w / 2.0;
         at.y -= h / 2.0;
     }
